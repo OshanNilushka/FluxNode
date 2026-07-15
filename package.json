@@ -1,0 +1,21 @@
+{
+  "name": "fluxnode",
+  "version": "1.0.0",
+  "description": "FluxNode Browser built with Electron and React",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "build-ui": "cd ui && npm run build",
+    "dev-ui": "cd ui && npm run dev"
+  },
+  "keywords": [
+    "electron",
+    "react",
+    "browser"
+  ],
+  "author": "Your Name",
+  "license": "ISC",
+  "devDependencies": {
+    "electron": "^33.0.0"
+  }
+}
