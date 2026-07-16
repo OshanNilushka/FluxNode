@@ -17,5 +17,8 @@
   "license": "ISC",
   "devDependencies": {
     "electron": "^33.0.0"
+  },
+  "dependencies": {
+    "mongoose": "^9.7.4"
   }
 }
