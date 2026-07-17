@@ -6,7 +6,8 @@
   "scripts": {
     "start": "electron .",
     "build-ui": "cd ui && npm run build",
-    "dev-ui": "cd ui && npm run dev"
+    "dev-ui": "cd ui && npm run dev",
+    "dev": "concurrently \"npm run dev-ui\" \"wait-on http://localhost:5173 && electron .\" --kill-others --names UI,Electron"
   },
   "keywords": [
     "electron",
@@ -16,7 +17,9 @@
   "author": "Your Name",
   "license": "ISC",
   "devDependencies": {
-    "electron": "^33.0.0"
+    "concurrently": "^10.0.3",
+    "electron": "^33.0.0",
+    "wait-on": "^9.0.10"
   },
   "dependencies": {
     "mongoose": "^9.7.4"

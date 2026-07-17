@@ -1,71 +1,75 @@
-const { app, BrowserWindow, BrowserView, ipcMain } = require('electron');
+const { app, BrowserWindow, ipcMain, BrowserView } = require('electron');
 const path = require('path');
-const mongoose = require('mongoose');
 
-// --- 🌐 MongoDB Configuration ---
-const mongoURI = 'mongodb+srv://admin:oshan2002@cluster0.qaxxtcs.mongodb.net/fluxnodeDB?appName=Cluster0';
-
-mongoose.connect(mongoURI)
-  .then(() => console.log('✅ Successfully connected to MongoDB!'))
-  .catch(err => console.error('❌ Error connecting to MongoDB:', err));
-
-const HistorySchema = new mongoose.Schema({
-  url: String,
-  visitedAt: { type: Date, default: Date.now }
-});
-const History = mongoose.model('History', HistorySchema);
-
-// --- 🖥️ Electron Window Configuration ---
-let win;
-let view;
+let mainWindow;
+const views = {};
 
 function createWindow() {
-  win = new BrowserWindow({
-    width: 1200, height: 800,
+  mainWindow = new BrowserWindow({
+    width: 1280,
+    height: 800,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
-      nodeIntegration: false
-    }
+      nodeIntegration: false,
+    },
   });
 
-  win.loadFile(path.join(__dirname, 'ui/dist/index.html'));
-
-  view = new BrowserView();
-  win.setBrowserView(view);
-  view.setBounds({ x: 0, y: 60, width: 1200, height: 740 });
-  
-  // URL Loading
-  ipcMain.on('load-url', async (event, url) => {
-    const formattedUrl = url.startsWith('http') ? url : `https://${url}`;
-    view.webContents.loadURL(formattedUrl);
-    try {
-      await History.create({ url: formattedUrl });
-      console.log('💾 History saved:', formattedUrl);
-    } catch (err) {
-      console.error('⚠️ Database save error:', err);
-    }
-  });
-
-  // Fetch History
-  ipcMain.handle('get-history', async () => {
-    return await History.find().sort({ visitedAt: -1 }).limit(10);
-  });
-
-  // Navigation
-  ipcMain.on('browser-action', (event, action) => {
-    if (action === 'back') view.webContents.goBack();
-    if (action === 'forward') view.webContents.goForward();
-    if (action === 'reload') view.webContents.reload();
-  });
+  // Load the built UI or dev server
+  const isDev = process.env.NODE_ENV === 'development';
+  if (isDev) {
+    mainWindow.loadURL('http://localhost:5173');
+  } else {
+    mainWindow.loadFile(path.join(__dirname, 'ui', 'dist', 'index.html'));
+  }
 }
 
-// --- 🚀 App Lifecycle ---
 app.whenReady().then(() => {
-  console.log('🚀 FluxNode Browser is starting...');
   createWindow();
+
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+  });
 });
 
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();
+});
+
+// IPC Handlers
+ipcMain.on('create-tab', (event, tabId) => {
+  const view = new BrowserView({
+    webPreferences: {
+      nodeIntegration: false,
+      contextIsolation: true,
+    },
+  });
+  views[tabId] = view;
+  mainWindow.addBrowserView(view);
+  view.setBounds({ x: 0, y: 100, width: mainWindow.getBounds().width, height: mainWindow.getBounds().height - 100 });
+  view.webContents.loadURL('about:blank');
+});
+
+ipcMain.on('switch-tab', (event, tabId) => {
+  Object.values(views).forEach(v => mainWindow.removeBrowserView(v));
+  if (views[tabId]) {
+    mainWindow.addBrowserView(views[tabId]);
+  }
+});
+
+ipcMain.on('load-url', (event, { url, tabId }) => {
+  const view = views[tabId];
+  if (view) {
+    const fullUrl = url.startsWith('http') ? url : `https://${url}`;
+
+    view.webContents.on('did-start-loading', () => {
+      event.sender.send('loading-status', { tabId, isLoading: true });
+    });
+
+    view.webContents.on('did-stop-loading', () => {
+      event.sender.send('loading-status', { tabId, isLoading: false });
+    });
+
+    view.webContents.loadURL(fullUrl);
+  }
 });
