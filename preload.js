@@ -17,4 +17,5 @@ contextBridge.exposeInMainWorld('api', {
   onLoading: (callback) => ipcRenderer.on('loading-status', (event, data) => callback(data)),
   onTitleUpdate: (callback) => ipcRenderer.on('tab-title-updated', (event, data) => callback(data)),
   onUrlUpdate: (callback) => ipcRenderer.on('tab-url-updated', (event, data) => callback(data)),
+  onDbStatus: (callback) => ipcRenderer.on('db-status', (event, data) => callback(data)),
 });
