@@ -6,11 +6,16 @@ contextBridge.exposeInMainWorld('api', {
   switchTab: (tabId) => ipcRenderer.send('switch-tab', tabId),
   closeTab: (tabId) => ipcRenderer.send('close-tab', tabId),
   loadURL: (data) => ipcRenderer.send('load-url', data),
+  showViews: (tabIds) => ipcRenderer.send('show-views', tabIds),
 
   // Navigation controls
   navigateBack: (tabId) => ipcRenderer.send('navigate-back', tabId),
   navigateForward: (tabId) => ipcRenderer.send('navigate-forward', tabId),
   navigateReload: (tabId) => ipcRenderer.send('navigate-reload', tabId),
+  navigateStop: (tabId) => ipcRenderer.send('navigate-stop', tabId),
+  setMuted: (tabId, muted) => ipcRenderer.send('set-muted', { tabId, muted }),
+  isMuted: (tabId) => ipcRenderer.invoke('is-muted', tabId),
+  updateViewBounds: (data) => ipcRenderer.send('update-view-bounds', data),
 
   // Event listeners & Database functions
   getHistory: () => ipcRenderer.invoke('get-history'),

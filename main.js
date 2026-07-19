@@ -143,6 +143,7 @@ ipcMain.on('create-tab', (event, tabId) => {
       addToHistory(url, title);
     }
   });
+  view.setAutoResize({ width: true, height: true, horizontal: true, vertical: true });
 });
 
 ipcMain.on('switch-tab', (event, tabId) => {
@@ -192,6 +193,34 @@ ipcMain.on('navigate-reload', (event, tabId) => {
   if (view) view.webContents.reload();
 });
 
+ipcMain.on('navigate-stop', (event, tabId) => {
+  const view = views[tabId];
+  if (view) view.webContents.stop();
+});
+
+ipcMain.on('set-muted', (event, { tabId, muted }) => {
+  const view = views[tabId];
+  if (view) view.webContents.setAudioMuted(muted);
+});
+
+ipcMain.handle('is-muted', (event, tabId) => {
+  const view = views[tabId];
+  return view ? view.webContents.isAudioMuted() : false;
+});
+
+ipcMain.on('update-view-bounds', (event, { tabId, x, y, width, height }) => {
+  const view = views[tabId];
+  if (view && mainWindow && !mainWindow.isDestroyed()) {
+    // Convert float to int to prevent electron errors
+    view.setBounds({ 
+      x: Math.round(x), 
+      y: Math.round(y), 
+      width: Math.round(width), 
+      height: Math.round(height) 
+    });
+  }
+});
+
 ipcMain.on('close-tab', (event, tabId) => {
   const view = views[tabId];
   if (view) {
@@ -199,6 +228,18 @@ ipcMain.on('close-tab', (event, tabId) => {
     view.webContents.destroy();
     delete views[tabId];
   }
+});
+
+ipcMain.on('show-views', (event, tabIds) => {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  // Remove all active browser views first
+  Object.values(views).forEach((v) => mainWindow.removeBrowserView(v));
+  // Add only the requested browser views
+  tabIds.forEach((id) => {
+    if (views[id]) {
+      mainWindow.addBrowserView(views[id]);
+    }
+  });
 });
 
 // ── Database IPC Invoke Handlers ───────────────────────────────────────────
