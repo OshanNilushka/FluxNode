@@ -1,8 +1,26 @@
 @import "tailwindcss";
 
-/* Tell Tailwind to use class-based dark mode instead of OS preference.
-   dark: variants only activate when an ancestor has the 'dark' class. */
+/* Custom variant for dark mode via class */
 @custom-variant dark (&:where(.dark, .dark *));
+
+/* ── Keyframe Animations (can't be done with utilities alone) ── */
+@keyframes spin        { to { transform: rotate(360deg); } }
+@keyframes pulse-ai    { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
+@keyframes glow-pulse  { 0%, 100% { opacity: 0.4; transform: translate(-50%, -60%) scale(1); } 50% { opacity: 0.8; transform: translate(-50%, -60%) scale(1.1); } }
+@keyframes fade-slide  { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes msg-slide   { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes dot-bounce  { 0%, 80%, 100% { transform: scale(0.7); opacity: 0.5; } 40% { transform: scale(1); opacity: 1; } }
+@keyframes toast-slide { from { opacity: 0; transform: translateY(20px) scale(0.95); } to { opacity: 1; transform: translateY(0) scale(1); } }
+
+.animate-spin-tab    { animation: spin 0.6s linear infinite; }
+.animate-pulse-ai    { animation: pulse-ai 3s ease infinite; }
+.animate-glow-pulse  { animation: glow-pulse 4s ease-in-out infinite; }
+.animate-fade-slide  { animation: fade-slide 0.15s ease; }
+.animate-msg-slide   { animation: msg-slide 0.2s ease; }
+.animate-toast-slide { animation: toast-slide 0.3s cubic-bezier(0.34, 1.56, 0.64, 1); }
+.animate-dot-1       { animation: dot-bounce 1.2s ease infinite; }
+.animate-dot-2       { animation: dot-bounce 1.2s ease 0.2s infinite; }
+.animate-dot-3       { animation: dot-bounce 1.2s ease 0.4s infinite; }
 
 /* Smooth transition for dark mode */
 body {

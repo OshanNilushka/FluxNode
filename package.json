@@ -22,6 +22,7 @@
     "wait-on": "^9.0.10"
   },
   "dependencies": {
+    "dotenv": "^17.4.2",
     "mongoose": "^9.7.4"
   }
 }
