@@ -52,10 +52,37 @@ function App() {
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [aiPanelOpen, setAiPanelOpen] = useState(false);
   const [dbToast, setDbToast] = useState(null);
+  const [bookmarks, setBookmarks] = useState([]);
+  const [history, setHistory] = useState([]);
+  const [isCurrentBookmarked, setIsCurrentBookmarked] = useState(false);
   const inputRef = useRef(null);
   const suggestionsRef = useRef(null);
 
   const activeTabData = tabs.find((t) => t.id === activeTab);
+
+  const loadDbData = async () => {
+    try {
+      const b = await window.api.getBookmarks();
+      const h = await window.api.getHistory();
+      setBookmarks(b || []);
+      setHistory(h || []);
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
+  const checkIfCurrentBookmarked = async (url) => {
+    if (!url || url === 'about:blank') {
+      setIsCurrentBookmarked(false);
+      return;
+    }
+    try {
+      const bookmarked = await window.api.isBookmarked(url);
+      setIsCurrentBookmarked(bookmarked);
+    } catch (e) {
+      setIsCurrentBookmarked(false);
+    }
+  };
 
   useEffect(() => {
     window.api.onLoading((data) => {
@@ -63,20 +90,31 @@ function App() {
     });
     window.api.onTitleUpdate((data) => {
       setTabs((prev) => prev.map((tab) => tab.id === data.tabId ? { ...tab, title: data.title || 'New Tab' } : tab));
+      if (data.tabId === activeTab) {
+        loadDbData();
+      }
     });
     window.api.onUrlUpdate((data) => {
       setTabs((prev) => prev.map((tab) => tab.id === data.tabId ? { ...tab, url: data.url } : tab));
-      if (data.tabId === activeTab) setUrlInput(data.url || '');
+      if (data.tabId === activeTab) {
+        setUrlInput(data.url || '');
+        checkIfCurrentBookmarked(data.url);
+        loadDbData();
+      }
     });
     window.api.onDbStatus((data) => {
       setDbToast(data);
       setTimeout(() => setDbToast(null), 4000);
+      loadDbData();
     });
+
+    loadDbData();
   }, []);
 
   useEffect(() => {
     const tab = tabs.find((t) => t.id === activeTab);
     setUrlInput(tab?.url || '');
+    checkIfCurrentBookmarked(tab?.url || '');
   }, [activeTab]);
 
   useEffect(() => {
@@ -107,6 +145,24 @@ function App() {
       const newActive = remaining[remaining.length - 1].id;
       setActiveTab(newActive);
       window.api.switchTab(newActive);
+    }
+  };
+
+  const toggleBookmark = async () => {
+    const currentUrl = activeTabData?.url;
+    const currentTitle = activeTabData?.title || currentUrl;
+    if (!currentUrl || currentUrl === 'about:blank') return;
+
+    try {
+      if (isCurrentBookmarked) {
+        await window.api.deleteBookmark(currentUrl);
+      } else {
+        await window.api.addBookmark({ url: currentUrl, title: currentTitle });
+      }
+      checkIfCurrentBookmarked(currentUrl);
+      loadDbData();
+    } catch (e) {
+      console.error(e);
     }
   };
 
@@ -201,6 +257,16 @@ function App() {
               placeholder="Search or enter URL..."
               className="flex-1 bg-transparent border-none outline-none text-[#e4e4f0] text-[13px] font-sans text-ellipsis placeholder:text-[#7a7a9a]"
             />
+            {activeTabData?.url && activeTabData.url !== 'about:blank' && (
+              <button
+                onClick={toggleBookmark}
+                title={isCurrentBookmarked ? 'Remove Bookmark' : 'Bookmark this page'}
+                className={`text-sm cursor-pointer hover:scale-110 transition-transform mr-1 flex-shrink-0
+                  ${isCurrentBookmarked ? 'text-yellow-400' : 'text-[#7a7a9a] hover:text-yellow-400'}`}
+              >
+                {isCurrentBookmarked ? '★' : '☆'}
+              </button>
+            )}
             {activeTabData?.loading && (
               <span className="w-3.5 h-3.5 border-2 border-[#4fc3f7] border-t-transparent rounded-full animate-spin-tab flex-shrink-0" />
             )}
@@ -290,6 +356,91 @@ function App() {
                   <span className="text-[11px] text-[#7a7a9a]">{s.label}</span>
                 </button>
               ))}
+            </div>
+
+            {/* Bookmarks & History lists */}
+            <div className="w-full max-w-[800px] mt-4 grid grid-cols-1 md:grid-cols-2 gap-6 z-10 text-left">
+              {/* Bookmarks */}
+              <div className="bg-[#16161c] border border-[#2a2a38] rounded-2xl p-4 flex flex-col h-[280px]">
+                <div className="flex justify-between items-center mb-3 border-b border-[#2a2a38] pb-2">
+                  <h3 className="text-xs font-bold text-[#7c6aff] flex items-center gap-1.5 uppercase tracking-wider">
+                    <span>★</span> Bookmarks
+                  </h3>
+                  <span className="text-[10px] text-[#7a7a9a]">{bookmarks.length} saved</span>
+                </div>
+                <div className="flex-1 overflow-y-auto flex flex-col gap-1 pr-1 scrollbar-thin">
+                  {bookmarks.length === 0 ? (
+                    <div className="text-xs text-[#7a7a9a] italic py-8 text-center flex-1 flex items-center justify-center">
+                      No bookmarks saved yet. Click the ☆ in the URL bar to bookmark a page.
+                    </div>
+                  ) : (
+                    bookmarks.map((b) => (
+                      <div key={b._id || b.url} className="flex justify-between items-center group/item p-2 hover:bg-[#1e1e27] rounded-lg transition-colors">
+                        <button
+                          onClick={() => navigate(b.url)}
+                          className="flex-1 text-xs text-left truncate hover:text-[#7c6aff] text-[#e4e4f0] font-medium"
+                          title={b.title || b.url}
+                        >
+                          {b.title || b.url}
+                        </button>
+                        <button
+                          onClick={async () => {
+                            await window.api.deleteBookmark(b.url);
+                            loadDbData();
+                            checkIfCurrentBookmarked(activeTabData?.url);
+                          }}
+                          className="text-[10px] text-[#7a7a9a] hover:text-red-400 opacity-0 group-hover/item:opacity-100 transition-opacity ml-2"
+                          title="Remove bookmark"
+                        >
+                          ✕
+                        </button>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+
+              {/* History */}
+              <div className="bg-[#16161c] border border-[#2a2a38] rounded-2xl p-4 flex flex-col h-[280px]">
+                <div className="flex justify-between items-center mb-3 border-b border-[#2a2a38] pb-2">
+                  <h3 className="text-xs font-bold text-[#4fc3f7] flex items-center gap-1.5 uppercase tracking-wider">
+                    <span>🕒</span> History
+                  </h3>
+                  {history.length > 0 && (
+                    <button
+                      onClick={async () => {
+                        await window.api.clearHistory();
+                        loadDbData();
+                      }}
+                      className="text-[10px] font-semibold text-[#7a7a9a] hover:text-red-400 transition-colors"
+                    >
+                      Clear All
+                    </button>
+                  )}
+                </div>
+                <div className="flex-1 overflow-y-auto flex flex-col gap-1 pr-1 scrollbar-thin">
+                  {history.length === 0 ? (
+                    <div className="text-xs text-[#7a7a9a] italic py-8 text-center flex-1 flex items-center justify-center">
+                      No browsing history yet. Visit some websites to build up history.
+                    </div>
+                  ) : (
+                    history.map((h) => (
+                      <div key={h._id || h.url} className="flex justify-between items-center p-2 hover:bg-[#1e1e27] rounded-lg transition-colors">
+                        <button
+                          onClick={() => navigate(h.url)}
+                          className="flex-1 text-xs text-left truncate text-[#e4e4f0] hover:text-[#4fc3f7] font-medium"
+                          title={h.title || h.url}
+                        >
+                          {h.title || h.url}
+                        </button>
+                        <span className="text-[9px] text-[#7a7a9a] flex-shrink-0 ml-2">
+                          {new Date(h.visitedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                        </span>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
             </div>
           </div>
         )}
