@@ -60,6 +60,17 @@ function App() {
   const [splitTabId, setSplitTabId] = useState(null);
   const [closedTabs, setClosedTabs] = useState([]);
   const [contextMenu, setContextMenu] = useState(null);
+  const [theme, setTheme] = useState(() => localStorage.getItem('theme') || 'dark');
+
+  useEffect(() => {
+    const root = document.documentElement;
+    if (theme === 'dark') {
+      root.classList.add('dark');
+    } else {
+      root.classList.remove('dark');
+    }
+    localStorage.setItem('theme', theme);
+  }, [theme]);
   const [tabGroups] = useState([
     { id: 'personal', name: 'Personal', color: '#ff5c7a' },
     { id: 'work', name: 'Work', color: '#7c6aff' }
@@ -348,22 +359,23 @@ function App() {
     setUrlInput(val);
     const s = getSuggestions(val);
     setSuggestions(s);
+    setShowSuggestions(s.length > 0);
   };
 
   return (
-    <div className="flex h-screen bg-[#0d0d10] text-[#e4e4f0] overflow-hidden select-none font-sans relative">
+    <div className="flex h-screen bg-white dark:bg-[#0d0d10] text-zinc-900 dark:text-[#e4e4f0] overflow-hidden select-none font-sans relative transition-colors duration-300">
 
       {/* ── Left Sidebar (Vertical Tab Layout) ── */}
       {tabLayout === 'vertical' && (
-        <div className={`flex flex-col bg-[#16161c] border-r border-[#2a2a38] transition-all duration-300 z-40
+        <div className={`flex flex-col bg-zinc-50 dark:bg-[#16161c] border-r border-zinc-200 dark:border-[#2a2a38] transition-all duration-300 z-40
           ${sidebarCollapsed ? 'w-16' : 'w-[200px]'}`}>
           {/* Sidebar Header */}
-          <div className="flex items-center justify-between p-3 border-b border-[#2a2a38]">
+          <div className="flex items-center justify-between p-3 border-b border-zinc-200 dark:border-[#2a2a38]">
             {!sidebarCollapsed && <span className="text-[11px] font-bold tracking-widest text-[#7c6aff] uppercase">FluxNode</span>}
             <button
               onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
               title={sidebarCollapsed ? "Expand Sidebar" : "Collapse Sidebar"}
-              className="p-1 hover:bg-[#1e1e27] rounded text-xs text-[#7a7a9a] hover:text-[#e4e4f0] transition-colors cursor-pointer"
+              className="p-1 hover:bg-zinc-200 dark:hover:bg-[#1e1e27] rounded text-xs text-zinc-500 dark:text-[#7a7a9a] hover:text-zinc-900 dark:hover:text-[#e4e4f0] transition-colors cursor-pointer"
             >
               {sidebarCollapsed ? '▶' : '◀'}
             </button>
@@ -372,7 +384,7 @@ function App() {
           {/* Tab Groups Indicator List */}
           {!sidebarCollapsed && (
             <div className="px-3 pt-3 flex flex-col gap-1.5">
-              <span className="text-[9px] uppercase font-bold text-[#7a7a9a] tracking-wider">Groups</span>
+              <span className="text-[9px] uppercase font-bold text-zinc-400 dark:text-[#7a7a9a] tracking-wider">Groups</span>
               <div className="flex gap-2 flex-wrap">
                 {tabGroups.map(g => {
                   const groupTabs = tabs.filter(t => t.groupId === g.id);
@@ -400,8 +412,8 @@ function App() {
           <div className="flex-1 overflow-y-auto p-2 flex flex-col gap-1.5 scrollbar-thin">
             {/* Pinned Section */}
             {tabs.some(t => t.isPinned) && (
-              <div className="flex flex-col gap-1 border-b border-[#2a2a38] pb-2 mb-2">
-                {!sidebarCollapsed && <span className="text-[9px] font-semibold text-[#7a7a9a] uppercase px-1.5">Pinned</span>}
+              <div className="flex flex-col gap-1 border-b border-zinc-200 dark:border-[#2a2a38] pb-2 mb-2">
+                {!sidebarCollapsed && <span className="text-[9px] font-semibold text-zinc-400 dark:text-[#7a7a9a] uppercase px-1.5">Pinned</span>}
                 <div className={`flex ${sidebarCollapsed ? 'flex-col items-center' : 'flex-wrap'} gap-1 px-1`}>
                   {tabs.filter(t => t.isPinned).map((tab) => (
                     <button
@@ -411,7 +423,7 @@ function App() {
                       className={`group flex items-center justify-center p-1.5 rounded transition-all cursor-pointer
                         ${activeTab === tab.id 
                           ? 'bg-[#7c6aff]/20 text-[#7c6aff] border border-[#7c6aff]/50' 
-                          : 'hover:bg-[#1e1e27] border border-transparent text-[#7a7a9a] hover:text-[#e4e4f0]'}`}
+                          : 'hover:bg-zinc-200 dark:hover:bg-[#1e1e27] border border-transparent text-zinc-500 dark:text-[#7a7a9a] hover:text-zinc-900 dark:hover:text-[#e4e4f0]'}`}
                       title={tab.title}
                     >
                       <span className="text-[12px]">📌</span>
@@ -435,8 +447,8 @@ function App() {
                   onClick={() => { setActiveTab(tab.id); window.api.switchTab(tab.id); }}
                   className={`group flex items-center gap-2 p-2 rounded-lg cursor-pointer transition-all duration-200 border
                     ${activeTab === tab.id
-                      ? 'bg-[#1e1e27] border-[#7c6aff] text-[#e4e4f0]'
-                      : 'bg-transparent border-transparent text-[#7a7a9a] hover:bg-[#1e1e27]/50 hover:text-[#e4e4f0]'}`}
+                      ? 'bg-zinc-200 dark:bg-[#1e1e27] border-[#7c6aff] text-zinc-900 dark:text-[#e4e4f0]'
+                      : 'bg-transparent border-transparent text-zinc-500 dark:text-[#7a7a9a] hover:bg-zinc-100 dark:hover:bg-[#1e1e27]/50 hover:text-zinc-900 dark:hover:text-[#e4e4f0]'}`}
                 >
                   {/* Color strip for groups */}
                   {group && !sidebarCollapsed && (
@@ -465,10 +477,10 @@ function App() {
           </div>
 
           {/* Switch to Horizontal Button */}
-          <div className="p-2 border-t border-[#2a2a38]">
+          <div className="p-2 border-t border-zinc-200 dark:border-[#2a2a38]">
             <button
               onClick={() => setTabLayout('horizontal')}
-              className="w-full py-1.5 bg-[#1e1e27] border border-[#2a2a38] text-[10px] font-bold rounded-lg hover:border-[#7c6aff] transition-colors cursor-pointer"
+              className="w-full py-1.5 bg-zinc-200 dark:bg-[#1e1e27] border border-zinc-300 dark:border-[#2a2a38] text-zinc-700 dark:text-[#e4e4f0] hover:border-[#7c6aff] text-[10px] font-bold rounded-lg transition-colors cursor-pointer"
             >
               {sidebarCollapsed ? '🔲' : '🔲 Horizontal Tabs'}
             </button>
@@ -481,7 +493,7 @@ function App() {
 
         {/* ── Tab Bar (Horizontal Layout Only) ── */}
         {tabLayout === 'horizontal' && (
-          <div className="flex items-center h-[38px] bg-[#16161c] border-b border-[#2a2a38] px-1 gap-1" style={{ WebkitAppRegion: 'drag' }}>
+          <div className="flex items-center h-[38px] bg-zinc-100 dark:bg-[#16161c] border-b border-zinc-200 dark:border-[#2a2a38] px-1 gap-1" style={{ WebkitAppRegion: 'drag' }}>
             <div className="flex items-center gap-0.5 flex-1 overflow-hidden" style={{ WebkitAppRegion: 'no-drag' }}>
               {/* Pinned tabs first */}
               {tabs.filter(t => t.isPinned).map((tab) => (
@@ -491,8 +503,8 @@ function App() {
                   onContextMenu={(e) => handleContextMenu(e, tab.id)}
                   className={`flex items-center justify-center h-7 w-8 rounded-t border transition-all duration-200 cursor-pointer
                     ${activeTab === tab.id
-                      ? 'bg-[#0d0d10] border-[#2a2a38] border-b-[#0d0d10] text-[#e4e4f0]'
-                      : 'bg-transparent border-transparent text-[#7a7a9a] hover:bg-[#1e1e27] hover:text-[#e4e4f0]'}`}
+                      ? 'bg-white dark:bg-[#0d0d10] border-zinc-200 dark:border-[#2a2a38] border-b-white dark:border-b-[#0d0d10] text-zinc-900 dark:text-[#e4e4f0]'
+                      : 'bg-transparent border-transparent text-zinc-500 dark:text-[#7a7a9a] hover:bg-zinc-200 dark:hover:bg-[#1e1e27] hover:text-zinc-900 dark:hover:text-[#e4e4f0]'}`}
                   title={tab.title}
                 >
                   <span className="text-[11px]">📌</span>
@@ -513,8 +525,8 @@ function App() {
                     onClick={() => { setActiveTab(tab.id); window.api.switchTab(tab.id); }}
                     className={`group flex items-center gap-1.5 h-7 px-2 max-w-[200px] text-xs rounded-t border transition-all duration-200 whitespace-nowrap overflow-hidden cursor-pointer
                       ${activeTab === tab.id
-                        ? 'bg-[#0d0d10] border-[#2a2a38] border-b-[#0d0d10] text-[#e4e4f0]'
-                        : 'bg-transparent border-transparent text-[#7a7a9a] hover:bg-[#1e1e27] hover:text-[#e4e4f0]'}`}
+                        ? 'bg-white dark:bg-[#0d0d10] border-zinc-200 dark:border-[#2a2a38] border-b-white dark:border-b-[#0d0d10] text-zinc-900 dark:text-[#e4e4f0]'
+                        : 'bg-transparent border-transparent text-zinc-500 dark:text-[#7a7a9a] hover:bg-zinc-200 dark:hover:bg-[#1e1e27] hover:text-zinc-900 dark:hover:text-[#e4e4f0]'}`}
                     style={group ? { borderTopColor: group.color, borderTopWidth: '2px' } : {}}
                   >
                     {tab.loading ? (
@@ -537,13 +549,13 @@ function App() {
               onClick={() => createNewTab()}
               title="New Tab"
               style={{ WebkitAppRegion: 'no-drag' }}
-              className="w-6 h-6 flex items-center justify-center text-lg text-[#7a7a9a] rounded hover:bg-[#1e1e27] hover:text-[#e4e4f0] border border-transparent hover:border-[#2a2a38] transition-all flex-shrink-0 cursor-pointer"
+              className="w-6 h-6 flex items-center justify-center text-lg text-zinc-500 dark:text-[#7a7a9a] rounded hover:bg-zinc-200 dark:hover:bg-[#1e1e27] hover:text-zinc-900 dark:hover:text-[#e4e4f0] border border-transparent hover:border-zinc-300 dark:hover:border-[#2a2a38] transition-all flex-shrink-0 cursor-pointer"
             >+</button>
           </div>
         )}
 
         {/* ── Navbar ── */}
-        <div className="flex items-center h-[52px] px-3 gap-2 bg-[#16161c] border-b border-[#2a2a38]">
+        <div className="flex items-center h-[52px] px-3 gap-2 bg-zinc-50 dark:bg-[#16161c] border-b border-zinc-200 dark:border-[#2a2a38]">
           {/* Navigation Controls */}
           <div className="flex gap-0.5 flex-shrink-0">
             {[
@@ -551,7 +563,7 @@ function App() {
               { label: '›', title: 'Forward', fn: () => window.api.navigateForward(activeTab) },
             ].map(({ label, title, fn }) => (
               <button key={title} onClick={fn} title={title}
-                className="w-8 h-8 flex items-center justify-center text-xl text-[#7a7a9a] rounded hover:bg-[#1e1e27] hover:text-[#e4e4f0] transition-all cursor-pointer"
+                className="w-8 h-8 flex items-center justify-center text-xl text-zinc-500 dark:text-[#7a7a9a] rounded hover:bg-zinc-200 dark:hover:bg-[#1e1e27] hover:text-zinc-950 dark:hover:text-[#e4e4f0] transition-all cursor-pointer"
               >{label}</button>
             ))}
 
@@ -562,20 +574,20 @@ function App() {
               >✕</button>
             ) : (
               <button onClick={() => window.api.navigateReload(activeTab)} title="Reload"
-                className="w-8 h-8 flex items-center justify-center text-xl text-[#7a7a9a] rounded hover:bg-[#1e1e27] hover:text-[#e4e4f0] transition-all cursor-pointer"
+                className="w-8 h-8 flex items-center justify-center text-xl text-zinc-500 dark:text-[#7a7a9a] rounded hover:bg-zinc-200 dark:hover:bg-[#1e1e27] hover:text-zinc-950 dark:hover:text-[#e4e4f0] transition-all cursor-pointer"
               >↻</button>
             )}
 
             {/* Home Button */}
             <button onClick={() => navigate('')} title="Home Page"
-              className="w-8 h-8 flex items-center justify-center text-sm text-[#7a7a9a] rounded hover:bg-[#1e1e27] hover:text-[#e4e4f0] transition-all cursor-pointer"
+              className="w-8 h-8 flex items-center justify-center text-sm text-zinc-500 dark:text-[#7a7a9a] rounded hover:bg-zinc-200 dark:hover:bg-[#1e1e27] hover:text-zinc-950 dark:hover:text-[#e4e4f0] transition-all cursor-pointer"
             >🏠</button>
           </div>
 
           {/* URL Bar */}
           <div className="flex-1 relative">
-            <div className={`flex items-center gap-2 h-[34px] bg-[#0d0d10] border-[1.5px] rounded-[10px] px-3 transition-all duration-200
-              ${activeTabData?.loading ? 'border-[#4fc3f7]' : 'border-[#2a2a38]'}
+            <div className={`flex items-center gap-2 h-[34px] bg-white dark:bg-[#0d0d10] border-[1.5px] rounded-[10px] px-3 transition-all duration-200
+              ${activeTabData?.loading ? 'border-[#4fc3f7]' : 'border-zinc-200 dark:border-[#2a2a38]'}
               focus-within:border-[#7c6aff] focus-within:shadow-[0_0_0_3px_rgba(124,106,255,0.25)]`}>
               <span className="text-xs flex-shrink-0">
                 {activeTabData?.url?.startsWith('https') ? '🔒' : '🌐'}
@@ -587,14 +599,14 @@ function App() {
                 onKeyDown={handleUrlKeyDown}
                 onFocus={() => { const s = getSuggestions(urlInput); setSuggestions(s); setShowSuggestions(s.length > 0); }}
                 placeholder="Search or enter URL..."
-                className="flex-1 bg-transparent border-none outline-none text-[#e4e4f0] text-[13px] font-sans text-ellipsis placeholder:text-[#7a7a9a]"
+                className="flex-1 bg-transparent border-none outline-none text-zinc-900 dark:text-[#e4e4f0] text-[13px] font-sans text-ellipsis placeholder:text-zinc-400 dark:placeholder:text-[#7a7a9a]"
               />
               {activeTabData?.url && activeTabData.url !== 'about:blank' && (
                 <button
                   onClick={toggleBookmark}
                   title={isCurrentBookmarked ? 'Remove Bookmark' : 'Bookmark this page'}
                   className={`text-sm cursor-pointer hover:scale-110 transition-transform mr-1 flex-shrink-0
-                    ${isCurrentBookmarked ? 'text-yellow-400' : 'text-[#7a7a9a] hover:text-yellow-400'}`}
+                    ${isCurrentBookmarked ? 'text-yellow-400' : 'text-zinc-400 dark:text-[#7a7a9a] hover:text-yellow-400'}`}
                 >
                   {isCurrentBookmarked ? '★' : '☆'}
                 </button>
@@ -608,14 +620,14 @@ function App() {
             {showSuggestions && suggestions.length > 0 && (
               <div
                 ref={suggestionsRef}
-                className="absolute top-[calc(100%+4px)] left-0 right-0 bg-[#1e1e27] border border-[#2a2a38] rounded-[10px] shadow-[0_8px_32px_rgba(0,0,0,0.6)] overflow-hidden z-[100] animate-fade-slide"
+                className="absolute top-[calc(100%+4px)] left-0 right-0 bg-white dark:bg-[#1e1e27] border border-zinc-200 dark:border-[#2a2a38] rounded-[10px] shadow-[0_8px_32px_rgba(0,0,0,0.15)] dark:shadow-[0_8px_32px_rgba(0,0,0,0.6)] overflow-hidden z-[100] animate-fade-slide"
               >
                 {suggestions.map((s, i) => (
                   <button
                     key={i}
                     onMouseDown={(e) => { e.preventDefault(); navigate(s.url); }}
                     className={`flex items-center gap-2.5 w-full px-3.5 py-2.5 text-[13px] bg-transparent text-left transition-colors hover:bg-[#7c6aff]/10
-                      ${s.isSearch ? 'text-[#4fc3f7]' : 'text-[#e4e4f0]'}`}
+                      ${s.isSearch ? 'text-[#4fc3f7]' : 'text-zinc-900 dark:text-[#e4e4f0]'}`}
                   >
                     <span className="text-[13px] flex-shrink-0">{s.isSearch ? '🔍' : '🌐'}</span>
                     <span className="overflow-hidden text-ellipsis whitespace-nowrap">{s.label}</span>
@@ -626,13 +638,22 @@ function App() {
           </div>
 
           {/* Quick-Action Controls */}
-          <div className="flex gap-1 flex-shrink-0">
+          <div className="flex gap-1 flex-shrink-0 items-center">
+            {/* Dark Mode Toggle */}
+            <button
+              onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+              title={`Switch to ${theme === 'dark' ? 'Light' : 'Dark'} Mode`}
+              className="w-8 h-8 flex items-center justify-center text-sm text-zinc-500 dark:text-[#7a7a9a] rounded-[10px] hover:bg-zinc-200 dark:hover:bg-[#1e1e27] cursor-pointer"
+            >
+              {theme === 'dark' ? '☀️' : '🌙'}
+            </button>
+
             {/* Split Screen Control Toggle */}
             {splitTabId && (
               <button
                 onClick={() => setSplitTabId(null)}
                 title="Exit Split Screen"
-                className="w-8 h-8 flex items-center justify-center text-xs text-red-400 border border-red-500/30 rounded-[10px] hover:bg-red-500/10 cursor-pointer"
+                className="px-2.5 h-8 flex items-center justify-center text-xs text-red-500 border border-red-500/30 rounded-[10px] hover:bg-red-500/10 cursor-pointer font-semibold transition-colors"
               >
                 Exit Split
               </button>
@@ -643,7 +664,7 @@ function App() {
               <button
                 onClick={() => setTabLayout('vertical')}
                 title="Use Vertical Tabs layout"
-                className="w-8 h-8 flex items-center justify-center text-sm text-[#7a7a9a] rounded-[10px] hover:bg-[#1e1e27] hover:text-[#e4e4f0] cursor-pointer"
+                className="w-8 h-8 flex items-center justify-center text-sm text-zinc-500 dark:text-[#7a7a9a] rounded-[10px] hover:bg-zinc-200 dark:hover:bg-[#1e1e27] hover:text-zinc-950 dark:hover:text-[#e4e4f0] cursor-pointer transition-colors"
               >
                 🔲
               </button>
@@ -657,7 +678,7 @@ function App() {
             className={`flex items-center gap-1.5 h-8 px-3.5 text-xs font-semibold rounded-[10px] border-[1.5px] flex-shrink-0 transition-all duration-200 cursor-pointer
               ${aiPanelOpen
                 ? 'bg-[#7c6aff]/20 border-[#7c6aff] text-[#7c6aff] shadow-[0_0_12px_rgba(124,106,255,0.25)]'
-                : 'bg-[#1e1e27] border-[#2a2a38] text-[#7a7a9a] hover:border-[#7c6aff] hover:text-[#7c6aff]'}`}
+                : 'bg-white dark:bg-[#1e1e27] border-zinc-200 dark:border-[#2a2a38] text-zinc-500 dark:text-[#7a7a9a] hover:border-[#7c6aff] hover:text-[#7c6aff]'}`}
           >
             <span className={aiPanelOpen ? 'animate-pulse-ai' : ''}>✦</span>
             <span>FluxAI</span>
@@ -746,15 +767,15 @@ function App() {
           {contextMenu.tabId !== activeTab && (
             <button 
               onClick={() => setSplitTabId(splitTabId === contextMenu.tabId ? null : contextMenu.tabId)}
-              className="w-full text-left px-3 py-2 hover:bg-[#7c6aff]/10 hover:text-[#7c6aff] transition-colors cursor-pointer"
+              className="w-full text-left px-3 py-2 hover:bg-zinc-100 dark:hover:bg-[#7c6aff]/10 hover:text-[#7c6aff] text-zinc-800 dark:text-[#e4e4f0] transition-colors cursor-pointer"
             >
               🥞 {splitTabId === contextMenu.tabId ? 'Exit Split Screen' : 'Split Screen with active tab'}
             </button>
           )}
 
-          <div className="border-t border-[#2a2a38] my-1" />
+          <div className="border-t border-zinc-200 dark:border-[#2a2a38] my-1" />
           
-          <button onClick={() => closeTab(null, contextMenu.tabId)} className="w-full text-left px-3 py-2 text-red-400 hover:bg-red-500/10 transition-colors cursor-pointer">
+          <button onClick={() => closeTab(null, contextMenu.tabId)} className="w-full text-left px-3 py-2 text-red-500 hover:bg-red-500/10 transition-colors cursor-pointer">
             ✕ Close Tab
           </button>
         </div>
@@ -762,10 +783,10 @@ function App() {
 
       {/* ── DB Status Toast ── */}
       {dbToast !== null && (
-        <div className={`fixed bottom-6 right-6 z-[9999] flex items-start gap-2.5 px-4 py-3.5 rounded-[10px] border min-w-[240px] max-w-[360px] shadow-[0_8px_32px_rgba(0,0,0,0.6)] animate-toast-slide
+        <div className={`fixed bottom-6 right-6 z-[9999] flex items-start gap-2.5 px-4 py-3.5 rounded-[10px] border min-w-[240px] max-w-[360px] shadow-[0_8px_32px_rgba(0,0,0,0.15)] dark:shadow-[0_8px_32px_rgba(0,0,0,0.6)] animate-toast-slide
           ${dbToast.connected
-            ? 'border-green-500/30 bg-gradient-to-br from-[#0d1f14] to-[#1e1e27]'
-            : 'border-red-500/30 bg-gradient-to-br from-[#1f0d0d] to-[#1e1e27]'}`}
+            ? 'border-green-500/30 bg-gradient-to-br from-[#0d1f14] to-[#1e1e27] dark:from-[#0d1f14] dark:to-[#1e1e27]'
+            : 'border-red-500/30 bg-gradient-to-br from-[#1f0d0d] to-[#1e1e27] dark:from-[#1f0d0d] dark:to-[#1e1e27]'}`}
         >
           <span className="text-lg flex-shrink-0 mt-0.5">{dbToast.connected ? '✅' : '❌'}</span>
           <div className="flex flex-col gap-1">
@@ -773,7 +794,7 @@ function App() {
               {dbToast.connected ? 'Database connected successfully' : 'Database connection failed'}
             </strong>
             {!dbToast.connected && dbToast.error && (
-              <span className="text-[11px] text-[#7a7a9a] break-all">{dbToast.error}</span>
+              <span className="text-[11px] text-zinc-500 dark:text-[#7a7a9a] break-all">{dbToast.error}</span>
             )}
           </div>
         </div>
@@ -785,27 +806,26 @@ function App() {
 // ── Shared Subcomponent for New Tab Page to prevent copy paste clutter ──
 function NewTabPagePanel({ bookmarks, history, loadDbData, checkIfCurrentBookmarked, navigate, activeTabUrl }) {
   return (
-    <div className="w-full min-h-full flex flex-col items-center justify-start gap-6 px-10 py-12 relative overflow-y-auto scrollbar-thin">
+    <div className="w-full min-h-full flex flex-col items-center justify-start gap-6 px-10 py-12 relative overflow-y-auto scrollbar-thin transition-colors duration-300 bg-white dark:bg-[#0d0d10]">
       {/* Glow */}
-      <div className="absolute w-[600px] h-[600px] rounded-full top-1/2 left-1/2 pointer-events-none animate-glow-pulse"
+      <div className="absolute w-[600px] h-[600px] rounded-full top-1/2 left-1/2 pointer-events-none animate-glow-pulse opacity-20 dark:opacity-100"
         style={{ background: 'radial-gradient(circle, rgba(124,106,255,0.25) 0%, transparent 70%)', transform: 'translate(-50%, -60%)' }}
       />
 
       {/* Logo */}
       <div className="flex items-center gap-3.5 relative">
-        <span className="text-5xl leading-none" style={{ color: '#7c6aff', filter: 'drop-shadow(0 0 16px #7c6aff)' }}>⬡</span>
-        <span className="text-[42px] font-extrabold tracking-tight"
-          style={{ background: 'linear-gradient(135deg, #fff 0%, #7c6aff 100%)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent' }}>
+        <span className="text-5xl leading-none shadow-glow-indigo" style={{ color: '#7c6aff' }}>⬡</span>
+        <span className="text-[42px] font-extrabold tracking-tight bg-gradient-to-br from-zinc-800 to-[#7c6aff] dark:from-white dark:to-[#7c6aff] bg-clip-text text-transparent">
           FluxNode
         </span>
       </div>
 
-      <p className="text-[#7a7a9a] text-[15px] tracking-wide">A smarter browser, powered by FluxAI</p>
+      <p className="text-zinc-500 dark:text-[#7a7a9a] text-[15px] tracking-wide">A smarter browser, powered by FluxAI</p>
 
       {/* Search Bar */}
       <div className="w-full max-w-[540px]">
         <input
-          className="w-full h-[50px] px-5 bg-[#1e1e27] border-[1.5px] border-[#2a2a38] rounded-full text-[#e4e4f0] text-[15px] font-sans outline-none placeholder:text-[#7a7a9a] transition-all duration-200 focus:border-[#7c6aff] focus:shadow-[0_0_0_4px_rgba(124,106,255,0.25)]"
+          className="w-full h-[50px] px-5 bg-zinc-50 dark:bg-[#1e1e27] border-[1.5px] border-zinc-200 dark:border-[#2a2a38] rounded-full text-zinc-900 dark:text-[#e4e4f0] text-[15px] font-sans outline-none placeholder:text-zinc-400 dark:placeholder:text-[#7a7a9a] transition-all duration-200 focus:border-[#7c6aff] focus:shadow-[0_0_0_4px_rgba(124,106,255,0.25)]"
           placeholder="Search the web or enter a URL..."
           onKeyDown={(e) => { if (e.key === 'Enter') navigate(e.target.value); }}
           autoFocus
@@ -823,10 +843,10 @@ function NewTabPagePanel({ bookmarks, history, loadDbData, checkIfCurrentBookmar
           <button
             key={s.label}
             onClick={() => navigate(s.url)}
-            className="flex flex-col items-center gap-2 w-20 py-3.5 bg-[#1e1e27] border border-[#2a2a38] rounded-2xl text-[#e4e4f0] cursor-pointer transition-all duration-200 hover:bg-[#7c6aff]/10 hover:border-[#7c6aff] hover:-translate-y-1 hover:shadow-[0_8px_20px_rgba(0,0,0,0.4)]"
+            className="flex flex-col items-center gap-2 w-20 py-3.5 bg-zinc-50 dark:bg-[#1e1e27] border border-zinc-200 dark:border-[#2a2a38] rounded-2xl text-zinc-800 dark:text-[#e4e4f0] cursor-pointer transition-all duration-200 hover:bg-[#7c6aff]/10 hover:border-[#7c6aff] hover:text-[#7c6aff] hover:-translate-y-1 hover:shadow-[0_8px_20px_rgba(0,0,0,0.15)] dark:hover:shadow-[0_8px_20px_rgba(0,0,0,0.4)]"
           >
             <span className="text-[22px]">{s.icon}</span>
-            <span className="text-[11px] text-[#7a7a9a]">{s.label}</span>
+            <span className="text-[11px] text-zinc-500 dark:text-[#7a7a9a]">{s.label}</span>
           </button>
         ))}
       </div>
@@ -834,24 +854,24 @@ function NewTabPagePanel({ bookmarks, history, loadDbData, checkIfCurrentBookmar
       {/* Bookmarks & History lists */}
       <div className="w-full max-w-[800px] mt-4 grid grid-cols-1 md:grid-cols-2 gap-6 z-10 text-left">
         {/* Bookmarks */}
-        <div className="bg-[#16161c] border border-[#2a2a38] rounded-2xl p-4 flex flex-col h-[280px]">
-          <div className="flex justify-between items-center mb-3 border-b border-[#2a2a38] pb-2">
+        <div className="bg-zinc-50 dark:bg-[#16161c] border border-zinc-200 dark:border-[#2a2a38] rounded-2xl p-4 flex flex-col h-[280px]">
+          <div className="flex justify-between items-center mb-3 border-b border-zinc-200 dark:border-[#2a2a38] pb-2">
             <h3 className="text-xs font-bold text-[#7c6aff] flex items-center gap-1.5 uppercase tracking-wider">
               <span>★</span> Bookmarks
             </h3>
-            <span className="text-[10px] text-[#7a7a9a]">{bookmarks.length} saved</span>
+            <span className="text-[10px] text-zinc-400 dark:text-[#7a7a9a]">{bookmarks.length} saved</span>
           </div>
           <div className="flex-1 overflow-y-auto flex flex-col gap-1 pr-1 scrollbar-thin">
             {bookmarks.length === 0 ? (
-              <div className="text-xs text-[#7a7a9a] italic py-8 text-center flex-1 flex items-center justify-center">
+              <div className="text-xs text-zinc-400 dark:text-[#7a7a9a] italic py-8 text-center flex-1 flex items-center justify-center">
                 No bookmarks saved yet. Click the ☆ in the URL bar to bookmark a page.
               </div>
             ) : (
               bookmarks.map((b) => (
-                <div key={b._id || b.url} className="flex justify-between items-center group/item p-2 hover:bg-[#1e1e27] rounded-lg transition-colors">
+                <div key={b._id || b.url} className="flex justify-between items-center group/item p-2 hover:bg-zinc-200 dark:hover:bg-[#1e1e27] rounded-lg transition-colors">
                   <button
                     onClick={() => navigate(b.url)}
-                    className="flex-1 text-xs text-left truncate hover:text-[#7c6aff] text-[#e4e4f0] font-medium"
+                    className="flex-1 text-xs text-left truncate hover:text-[#7c6aff] text-zinc-800 dark:text-[#e4e4f0] font-medium"
                     title={b.title || b.url}
                   >
                     {b.title || b.url}
@@ -862,7 +882,7 @@ function NewTabPagePanel({ bookmarks, history, loadDbData, checkIfCurrentBookmar
                       loadDbData();
                       checkIfCurrentBookmarked(activeTabUrl);
                     }}
-                    className="text-[10px] text-[#7a7a9a] hover:text-red-400 opacity-0 group-hover/item:opacity-100 transition-opacity ml-2 cursor-pointer"
+                    className="text-[10px] text-zinc-400 dark:text-[#7a7a9a] hover:text-red-400 opacity-0 group-hover/item:opacity-100 transition-opacity ml-2 cursor-pointer"
                     title="Remove bookmark"
                   >
                     ✕
@@ -874,8 +894,8 @@ function NewTabPagePanel({ bookmarks, history, loadDbData, checkIfCurrentBookmar
         </div>
 
         {/* History */}
-        <div className="bg-[#16161c] border border-[#2a2a38] rounded-2xl p-4 flex flex-col h-[280px]">
-          <div className="flex justify-between items-center mb-3 border-b border-[#2a2a38] pb-2">
+        <div className="bg-zinc-50 dark:bg-[#16161c] border border-zinc-200 dark:border-[#2a2a38] rounded-2xl p-4 flex flex-col h-[280px]">
+          <div className="flex justify-between items-center mb-3 border-b border-zinc-200 dark:border-[#2a2a38] pb-2">
             <h3 className="text-xs font-bold text-[#4fc3f7] flex items-center gap-1.5 uppercase tracking-wider">
               <span>🕒</span> History
             </h3>
@@ -885,7 +905,7 @@ function NewTabPagePanel({ bookmarks, history, loadDbData, checkIfCurrentBookmar
                   await window.api.clearHistory();
                   loadDbData();
                 }}
-                className="text-[10px] font-semibold text-[#7a7a9a] hover:text-red-400 transition-colors cursor-pointer"
+                className="text-[10px] font-semibold text-zinc-400 dark:text-red-400 transition-colors cursor-pointer"
               >
                 Clear All
               </button>
@@ -893,20 +913,20 @@ function NewTabPagePanel({ bookmarks, history, loadDbData, checkIfCurrentBookmar
           </div>
           <div className="flex-1 overflow-y-auto flex flex-col gap-1 pr-1 scrollbar-thin">
             {history.length === 0 ? (
-              <div className="text-xs text-[#7a7a9a] italic py-8 text-center flex-1 flex items-center justify-center">
+              <div className="text-xs text-zinc-400 dark:text-[#7a7a9a] italic py-8 text-center flex-1 flex items-center justify-center">
                 No browsing history yet. Visit some websites to build up history.
               </div>
             ) : (
               history.map((h) => (
-                <div key={h._id || h.url} className="flex justify-between items-center p-2 hover:bg-[#1e1e27] rounded-lg transition-colors">
+                <div key={h._id || h.url} className="flex justify-between items-center p-2 hover:bg-zinc-200 dark:hover:bg-[#1e1e27] rounded-lg transition-colors">
                   <button
                     onClick={() => navigate(h.url)}
-                    className="flex-1 text-xs text-left truncate text-[#e4e4f0] hover:text-[#4fc3f7] font-medium"
+                    className="flex-1 text-xs text-left truncate text-zinc-800 dark:text-[#e4e4f0] hover:text-[#4fc3f7] font-medium"
                     title={h.title || h.url}
                   >
                     {h.title || h.url}
                   </button>
-                  <span className="text-[9px] text-[#7a7a9a] flex-shrink-0 ml-2">
+                  <span className="text-[9px] text-zinc-400 dark:text-[#7a7a9a] flex-shrink-0 ml-2">
                     {new Date(h.visitedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                   </span>
                 </div>
