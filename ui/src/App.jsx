@@ -5,7 +5,8 @@ import AISidePanel from './AISidePanel'
 function isURL(input) {
   const trimmed = input.trim();
   if (/^https?:\/\//i.test(trimmed)) return true;
-  if (/^[a-zA-Z0-9-]+\.[a-zA-Z]{2,}(\/.*)?$/.test(trimmed)) return true;
+  if (/\s/.test(trimmed)) return false;
+  if (/^[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}(:\d+)?(\/.*)?$/.test(trimmed)) return true;
   if (/^localhost(:\d+)?(\/.*)?$/.test(trimmed)) return true;
   return false;
 }
@@ -14,7 +15,7 @@ function resolveURL(input) {
   const trimmed = input.trim();
   if (/^https?:\/\//i.test(trimmed)) return trimmed;
   if (isURL(trimmed)) return `https://${trimmed}`;
-  return `https://duckduckgo.com/?q=${encodeURIComponent(trimmed)}`;
+  return `https://www.google.com/search?q=${encodeURIComponent(trimmed)}`;
 }
 
 function getSuggestions(input) {
@@ -34,7 +35,7 @@ function getSuggestions(input) {
   ];
   const matched = sites.filter((s) => s.label.includes(lower)).slice(0, 4);
   if (!isURL(input)) {
-    matched.push({ label: `🔍 Search DuckDuckGo: "${input}"`, url: resolveURL(input), isSearch: true });
+    matched.push({ label: `🔍 Search Google: "${input}"`, url: resolveURL(input), isSearch: true });
   }
   return matched;
 }
