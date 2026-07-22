@@ -18,7 +18,7 @@ function resolveURL(input) {
   return `https://www.google.com/search?q=${encodeURIComponent(trimmed)}`;
 }
 
-function getSuggestions(input) {
+function getSuggestions(input, history = []) {
   if (!input.trim() || input.trim().length < 2) return [];
   const lower = input.toLowerCase();
   const sites = [
@@ -33,7 +33,26 @@ function getSuggestions(input) {
     { label: 'amazon.com',        url: 'https://amazon.com' },
     { label: 'linkedin.com',      url: 'https://linkedin.com' },
   ];
-  const matched = sites.filter((s) => s.label.includes(lower)).slice(0, 4);
+  const matchedSites = sites.filter((s) => s.label.includes(lower)).slice(0, 3);
+  
+  const matchedHistory = [];
+  const seenUrls = new Set();
+  
+  for (const item of history) {
+    if (matchedHistory.length >= 4) break;
+    const titleMatch = (item.title || '').toLowerCase().includes(lower);
+    const urlMatch = (item.url || '').toLowerCase().includes(lower);
+    if ((titleMatch || urlMatch) && !seenUrls.has(item.url)) {
+      seenUrls.add(item.url);
+      matchedHistory.push({
+        label: item.title || item.url,
+        url: item.url,
+        isHistory: true
+      });
+    }
+  }
+  
+  const matched = [...matchedSites, ...matchedHistory];
   if (!isURL(input)) {
     matched.push({ label: `🔍 Search Google: "${input}"`, url: resolveURL(input), isSearch: true });
   }
@@ -45,6 +64,15 @@ function getDomain(url) {
   catch { return url; }
 }
 
+const wallpapers = [
+  { id: 'default', name: 'Default Glow', previewBg: 'radial-gradient(circle, rgba(124,106,255,0.2) 0%, #0d0d10 100%)', style: {} },
+  { id: 'midnight', name: 'Midnight Nebula', previewBg: 'linear-gradient(135deg, #0f0c20 0%, #15102a 50%, #06040a 100%)', style: { background: 'linear-gradient(135deg, #0f0c20 0%, #15102a 50%, #06040a 100%)' } },
+  { id: 'sunset', name: 'Sunset Aurora', previewBg: 'linear-gradient(135deg, #2b0b30 0%, #4c1140 50%, #12031a 100%)', style: { background: 'linear-gradient(135deg, #2b0b30 0%, #4c1140 50%, #12031a 100%)' } },
+  { id: 'forest', name: 'Emerald Canopy', previewBg: 'linear-gradient(135deg, #051e14 0%, #092e1e 50%, #020a06 100%)', style: { background: 'linear-gradient(135deg, #051e14 0%, #092e1e 50%, #020a06 100%)' } },
+  { id: 'ocean', name: 'Deep Ocean', previewBg: 'linear-gradient(135deg, #0a2533 0%, #0d384d 50%, #030d14 100%)', style: { background: 'linear-gradient(135deg, #0a2533 0%, #0d384d 50%, #030d14 100%)' } },
+  { id: 'cyber', name: 'Cyberpunk Neon', previewBg: 'linear-gradient(135deg, #20042a 0%, #120224 60%, #05000a 100%)', style: { background: 'linear-gradient(135deg, #20042a 0%, #120224 60%, #05000a 100%)' } },
+];
+
 function App() {
   const [tabs, setTabs] = useState([{ id: Date.now(), title: 'New Tab', loading: false, url: '', isPinned: false, isMuted: false, groupId: null }]);
   const [activeTab, setActiveTab] = useState(tabs[0].id);
@@ -55,6 +83,15 @@ function App() {
   const [dbToast, setDbToast] = useState(null);
   const [bookmarks, setBookmarks] = useState([]);
   const [history, setHistory] = useState([]);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [historySearchQuery, setHistorySearchQuery] = useState('');
+  const [passwordManagerOpen, setPasswordManagerOpen] = useState(false);
+  const [passwords, setPasswords] = useState([]);
+  const [pmUsername, setPmUsername] = useState('');
+  const [pmPassword, setPmPassword] = useState('');
+  const [visiblePasswords, setVisiblePasswords] = useState({});
+  const [passwordSearchQuery, setPasswordSearchQuery] = useState('');
+  const [wallpaper, setWallpaper] = useState(() => localStorage.getItem('fluxnode-wallpaper') || 'default');
   const [isCurrentBookmarked, setIsCurrentBookmarked] = useState(false);
   const [tabLayout, setTabLayout] = useState('horizontal'); // 'horizontal' | 'vertical'
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -62,6 +99,10 @@ function App() {
   const [closedTabs, setClosedTabs] = useState([]);
   const [contextMenu, setContextMenu] = useState(null);
   const [theme, setTheme] = useState(() => localStorage.getItem('theme') || 'dark');
+
+  useEffect(() => {
+    localStorage.setItem('fluxnode-wallpaper', wallpaper);
+  }, [wallpaper]);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -128,8 +169,10 @@ function App() {
     try {
       const b = await window.api.getBookmarks();
       const h = await window.api.getHistory();
+      const p = await window.api.getPasswords();
       setBookmarks(b || []);
       setHistory(h || []);
+      setPasswords(p || []);
     } catch (e) {
       console.error(e);
     }
@@ -173,6 +216,11 @@ function App() {
     });
 
     loadDbData();
+
+    // Fix first-search bug: Create the BrowserView for the initial default tab on startup
+    if (tabs.length > 0) {
+      window.api.createTab(tabs[0].id);
+    }
   }, []);
 
   useEffect(() => {
@@ -358,7 +406,7 @@ function App() {
   const handleUrlChange = (e) => {
     const val = e.target.value;
     setUrlInput(val);
-    const s = getSuggestions(val);
+    const s = getSuggestions(val, history);
     setSuggestions(s);
     setShowSuggestions(s.length > 0);
   };
@@ -598,19 +646,35 @@ function App() {
                 value={urlInput}
                 onChange={handleUrlChange}
                 onKeyDown={handleUrlKeyDown}
-                onFocus={() => { const s = getSuggestions(urlInput); setSuggestions(s); setShowSuggestions(s.length > 0); }}
+                onFocus={() => { const s = getSuggestions(urlInput, history); setSuggestions(s); setShowSuggestions(s.length > 0); }}
                 placeholder="Search or enter URL..."
                 className="flex-1 bg-transparent border-none outline-none text-zinc-900 dark:text-[#e4e4f0] text-[13px] font-sans text-ellipsis placeholder:text-zinc-400 dark:placeholder:text-[#7a7a9a]"
               />
+              <button
+                onClick={() => navigate(urlInput)}
+                title="Search or Go"
+                className="text-[11px] p-1.5 hover:bg-zinc-200 dark:hover:bg-[#1e1e27] rounded-md text-zinc-500 dark:text-[#7a7a9a] hover:text-zinc-950 dark:hover:text-[#e4e4f0] transition-colors cursor-pointer flex-shrink-0"
+              >
+                🔍
+              </button>
               {activeTabData?.url && activeTabData.url !== 'about:blank' && (
-                <button
-                  onClick={toggleBookmark}
-                  title={isCurrentBookmarked ? 'Remove Bookmark' : 'Bookmark this page'}
-                  className={`text-sm cursor-pointer hover:scale-110 transition-transform mr-1 flex-shrink-0
-                    ${isCurrentBookmarked ? 'text-yellow-400' : 'text-zinc-400 dark:text-[#7a7a9a] hover:text-yellow-400'}`}
-                >
-                  {isCurrentBookmarked ? '★' : '☆'}
-                </button>
+                <>
+                  <button
+                    onClick={toggleBookmark}
+                    title={isCurrentBookmarked ? 'Remove Bookmark' : 'Bookmark this page'}
+                    className={`text-sm cursor-pointer hover:scale-110 transition-transform mr-1.5 flex-shrink-0
+                      ${isCurrentBookmarked ? 'text-yellow-400' : 'text-zinc-400 dark:text-[#7a7a9a] hover:text-yellow-400'}`}
+                  >
+                    {isCurrentBookmarked ? '★' : '☆'}
+                  </button>
+                  <button
+                    onClick={() => setPasswordManagerOpen(true)}
+                    title="Passwords for this site"
+                    className="text-xs hover:scale-110 transition-transform mr-1 flex-shrink-0 text-zinc-400 dark:text-[#7a7a9a] hover:text-yellow-400 cursor-pointer"
+                  >
+                    🔑
+                  </button>
+                </>
               )}
               {activeTabData?.loading && (
                 <span className="w-3.5 h-3.5 border-2 border-[#4fc3f7] border-t-transparent rounded-full animate-spin-tab flex-shrink-0" />
@@ -630,7 +694,9 @@ function App() {
                     className={`flex items-center gap-2.5 w-full px-3.5 py-2.5 text-[13px] bg-transparent text-left transition-colors hover:bg-[#7c6aff]/10
                       ${s.isSearch ? 'text-[#4fc3f7]' : 'text-zinc-900 dark:text-[#e4e4f0]'}`}
                   >
-                    <span className="text-[13px] flex-shrink-0">{s.isSearch ? '🔍' : '🌐'}</span>
+                    <span className="text-[13px] flex-shrink-0">
+                      {s.isSearch ? '🔍' : s.isHistory ? '🕒' : '🌐'}
+                    </span>
                     <span className="overflow-hidden text-ellipsis whitespace-nowrap">{s.label}</span>
                   </button>
                 ))}
@@ -647,6 +713,15 @@ function App() {
               className="w-8 h-8 flex items-center justify-center text-sm text-zinc-500 dark:text-[#7a7a9a] rounded-[10px] hover:bg-zinc-200 dark:hover:bg-[#1e1e27] cursor-pointer"
             >
               {theme === 'dark' ? '☀️' : '🌙'}
+            </button>
+
+            {/* History Toggle */}
+            <button
+              onClick={() => setHistoryOpen(true)}
+              title="Show Browsing History"
+              className="w-8 h-8 flex items-center justify-center text-sm text-zinc-500 dark:text-[#7a7a9a] rounded-[10px] hover:bg-zinc-200 dark:hover:bg-[#1e1e27] hover:text-zinc-950 dark:hover:text-[#e4e4f0] cursor-pointer transition-colors"
+            >
+              🕒
             </button>
 
             {/* Split Screen Control Toggle */}
@@ -694,7 +769,7 @@ function App() {
               {/* Left tab container */}
               <div className="h-full relative overflow-y-auto">
                 {(!activeTabData?.url || activeTabData?.url === 'about:blank' || activeTabData?.url === '') && (
-                  <NewTabPagePanel bookmarks={bookmarks} history={history} loadDbData={loadDbData} checkIfCurrentBookmarked={checkIfCurrentBookmarked} navigate={navigate} activeTabUrl={activeTabData?.url} />
+                  <NewTabPagePanel bookmarks={bookmarks} loadDbData={loadDbData} checkIfCurrentBookmarked={checkIfCurrentBookmarked} navigate={navigate} activeTabUrl={activeTabData?.url} selectedWallpaper={wallpaper} setSelectedWallpaper={setWallpaper} />
                 )}
               </div>
 
@@ -704,10 +779,10 @@ function App() {
                   const rightTabObj = tabs.find(t => t.id === splitTabId);
                   const isBlank = !rightTabObj?.url || rightTabObj.url === 'about:blank' || rightTabObj.url === '';
                   return isBlank ? (
-                    <NewTabPagePanel bookmarks={bookmarks} history={history} loadDbData={loadDbData} checkIfCurrentBookmarked={checkIfCurrentBookmarked} navigate={(url) => {
+                    <NewTabPagePanel bookmarks={bookmarks} loadDbData={loadDbData} checkIfCurrentBookmarked={checkIfCurrentBookmarked} navigate={(url) => {
                       window.api.loadURL({ url: resolveURL(url), tabId: splitTabId });
                       setTabs(prev => prev.map(t => t.id === splitTabId ? { ...t, url: resolveURL(url) } : t));
-                    }} activeTabUrl={rightTabObj?.url} />
+                    }} activeTabUrl={rightTabObj?.url} selectedWallpaper={wallpaper} setSelectedWallpaper={setWallpaper} />
                   ) : null;
                 })()}
               </div>
@@ -716,17 +791,19 @@ function App() {
             /* Normal single screen */
             <div className="w-full h-full relative overflow-y-auto">
               {(!activeTabData?.url || activeTabData?.url === 'about:blank' || activeTabData?.url === '') && (
-                <NewTabPagePanel bookmarks={bookmarks} history={history} loadDbData={loadDbData} checkIfCurrentBookmarked={checkIfCurrentBookmarked} navigate={navigate} activeTabUrl={activeTabData?.url} />
+                <NewTabPagePanel bookmarks={bookmarks} loadDbData={loadDbData} checkIfCurrentBookmarked={checkIfCurrentBookmarked} navigate={navigate} activeTabUrl={activeTabData?.url} selectedWallpaper={wallpaper} setSelectedWallpaper={setWallpaper} />
               )}
             </div>
           )}
 
           {/* AI Side Panel */}
-          <AISidePanel
-            currentUrl={activeTabData?.url || ''}
-            isOpen={aiPanelOpen}
-            onClose={() => setAiPanelOpen(false)}
-          />
+          {aiPanelOpen && (
+            <AISidePanel
+              currentUrl={activeTabData?.url || ''}
+              isOpen={aiPanelOpen}
+              onClose={() => setAiPanelOpen(false)}
+            />
+          )}
         </div>
       </div>
 
@@ -800,41 +877,507 @@ function App() {
           </div>
         </div>
       )}
+
+      {/* ── Dedicated History Manager Modal ── */}
+      {historyOpen && (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[9999] flex items-center justify-center p-4 animate-fade-in" onClick={() => { setHistoryOpen(false); setHistorySearchQuery(''); }}>
+          <div 
+            className="w-full max-w-2xl h-[550px] bg-white/95 dark:bg-[#16161c]/95 border border-zinc-200 dark:border-[#2a2a38] rounded-2xl shadow-[0_20px_50px_rgba(0,0,0,0.3)] dark:shadow-[0_20px_50px_rgba(0,0,0,0.7)] flex flex-col overflow-hidden animate-zoom-in"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Modal Header */}
+            <div className="flex items-center justify-between p-4 border-b border-zinc-200 dark:border-[#2a2a38]">
+              <div className="flex items-center gap-2">
+                <span className="text-xl">🕒</span>
+                <h2 className="text-base font-bold text-zinc-800 dark:text-[#e4e4f0]">Browsing History</h2>
+              </div>
+              <button 
+                onClick={() => { setHistoryOpen(false); setHistorySearchQuery(''); }}
+                className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-zinc-200 dark:hover:bg-[#1e1e27] text-zinc-500 dark:text-[#7a7a9a] hover:text-zinc-950 dark:hover:text-[#e4e4f0] transition-colors cursor-pointer text-sm"
+              >
+                ✕
+              </button>
+            </div>
+
+            {/* Modal Search & Actions */}
+            <div className="p-4 flex gap-3 border-b border-zinc-200 dark:border-[#2a2a38] bg-zinc-50/50 dark:bg-[#111116]/50">
+              <input
+                type="text"
+                placeholder="Search history..."
+                value={historySearchQuery}
+                onChange={(e) => setHistorySearchQuery(e.target.value)}
+                className="flex-1 h-9 px-3.5 bg-white dark:bg-[#0d0d10] border border-zinc-200 dark:border-[#2a2a38] rounded-lg text-xs outline-none focus:border-[#7c6aff] focus:shadow-[0_0_0_2px_rgba(124,106,255,0.15)] text-zinc-800 dark:text-[#e4e4f0] placeholder:text-zinc-400 dark:placeholder:text-[#7a7a9a]"
+                autoFocus
+              />
+              {history.length > 0 && (
+                <button
+                  onClick={async () => {
+                    if (confirm("Are you sure you want to clear all history?")) {
+                      await window.api.clearHistory();
+                      loadDbData();
+                    }
+                  }}
+                  className="px-4 h-9 bg-red-500 hover:bg-red-600 text-white rounded-lg text-xs font-semibold cursor-pointer transition-colors shadow-sm shadow-red-500/10"
+                >
+                  Clear All
+                </button>
+              )}
+            </div>
+
+            {/* Modal List Area */}
+            <div className="flex-1 overflow-y-auto p-4 scrollbar-thin flex flex-col gap-5">
+              {(() => {
+                // Filter items by search query
+                const filtered = history.filter(item => {
+                  const query = historySearchQuery.toLowerCase();
+                  const titleMatch = (item.title || '').toLowerCase().includes(query);
+                  const urlMatch = (item.url || '').toLowerCase().includes(query);
+                  return titleMatch || urlMatch;
+                });
+
+                if (filtered.length === 0) {
+                  return (
+                    <div className="flex-1 flex flex-col items-center justify-center text-zinc-400 dark:text-[#7a7a9a] py-20 text-center gap-2">
+                      <span className="text-3xl opacity-55">📭</span>
+                      <span className="text-xs italic">
+                        {historySearchQuery ? "No matching history entries found." : "No browsing history yet."}
+                      </span>
+                    </div>
+                  );
+                }
+
+                // Group items by date
+                const today = [];
+                const yesterday = [];
+                const older = [];
+
+                const startOfToday = new Date();
+                startOfToday.setHours(0,0,0,0);
+
+                const startOfYesterday = new Date(startOfToday);
+                startOfYesterday.setDate(startOfYesterday.getDate() - 1);
+
+                filtered.forEach(item => {
+                  const rawDate = new Date(item.visitedAt);
+                  const isDateValid = !isNaN(rawDate.getTime());
+                  const visitDate = isDateValid ? rawDate : new Date();
+                  if (visitDate >= startOfToday) {
+                    today.push(item);
+                  } else if (visitDate >= startOfYesterday) {
+                    yesterday.push(item);
+                  } else {
+                    older.push(item);
+                  }
+                });
+
+                const renderGroup = (title, items) => {
+                  if (items.length === 0) return null;
+                  return (
+                    <div className="flex flex-col gap-1.5" key={title}>
+                      <h3 className="text-[10px] uppercase font-bold tracking-wider text-[#7c6aff] dark:text-[#4fc3f7] px-1 mb-1">
+                        {title}
+                      </h3>
+                      <div className="flex flex-col gap-1">
+                        {items.map((item) => (
+                          <div 
+                            key={item._id || item.url} 
+                            className="flex items-center justify-between p-2 rounded-lg hover:bg-zinc-100 dark:hover:bg-[#1e1e27] group/hist transition-all border border-transparent hover:border-zinc-200/50 dark:hover:border-[#2a2a38]/50"
+                          >
+                            <div className="flex-1 min-w-0 mr-3">
+                              <button
+                                onClick={() => {
+                                  navigate(item.url);
+                                  setHistoryOpen(false);
+                                  setHistorySearchQuery('');
+                                }}
+                                className="w-full text-left truncate text-xs text-zinc-800 dark:text-[#e4e4f0] hover:text-[#7c6aff] dark:hover:text-[#4fc3f7] font-semibold transition-colors bg-transparent border-none p-0 cursor-pointer"
+                              >
+                                {item.title || item.url}
+                              </button>
+                              <div className="text-[10px] text-zinc-400 dark:text-[#7a7a9a] truncate mt-0.5">
+                                {item.url}
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-2.5 flex-shrink-0">
+                              <span className="text-[10px] text-zinc-400 dark:text-[#7a7a9a]">
+                                {(() => {
+                                  const rawDate = new Date(item.visitedAt);
+                                  const isDateValid = !isNaN(rawDate.getTime());
+                                  const finalDate = isDateValid ? rawDate : new Date();
+                                  return finalDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+                                })()}
+                              </span>
+                              <button
+                                onClick={async () => {
+                                  await window.api.deleteHistoryItem(item._id);
+                                  loadDbData();
+                                }}
+                                className="text-xs text-zinc-400 dark:text-[#7a7a9a] hover:text-red-500 hover:bg-red-500/10 w-6 h-6 rounded-full flex items-center justify-center opacity-0 group-hover/hist:opacity-100 transition-all cursor-pointer bg-transparent border-none"
+                                title="Delete entry"
+                              >
+                                ✕
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                };
+
+                return [
+                  renderGroup("Today", today),
+                  renderGroup("Yesterday", yesterday),
+                  renderGroup("Older", older)
+                ];
+              })()}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── Dedicated Password Manager Modal ── */}
+      {passwordManagerOpen && (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[9999] flex items-center justify-center p-4 animate-fade-in" onClick={() => { setPasswordManagerOpen(false); setPmUsername(''); setPmPassword(''); }}>
+          <div 
+            className="w-full max-w-2xl h-[550px] bg-white/95 dark:bg-[#16161c]/95 border border-zinc-200 dark:border-[#2a2a38] rounded-2xl shadow-[0_20px_50px_rgba(0,0,0,0.3)] dark:shadow-[0_20px_50px_rgba(0,0,0,0.7)] flex flex-col overflow-hidden animate-zoom-in"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Modal Header */}
+            <div className="flex items-center justify-between p-4 border-b border-zinc-200 dark:border-[#2a2a38]">
+              <div className="flex items-center gap-2">
+                <span className="text-xl">🔑</span>
+                <h2 className="text-base font-bold text-zinc-800 dark:text-[#e4e4f0]">Password Manager</h2>
+              </div>
+              <button 
+                onClick={() => { setPasswordManagerOpen(false); setPmUsername(''); setPmPassword(''); }}
+                className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-zinc-200 dark:hover:bg-[#1e1e27] text-zinc-500 dark:text-[#7a7a9a] hover:text-zinc-950 dark:hover:text-[#e4e4f0] transition-colors cursor-pointer text-sm"
+              >
+                ✕
+              </button>
+            </div>
+
+            {/* Split Modal Layout: Left = Current Site Passwords & Add Form, Right = Search All Saved */}
+            <div className="flex-1 flex min-h-0 divide-x divide-zinc-200 dark:divide-[#2a2a38]">
+              
+              {/* Left Pane: Current Site Credentials & Save Form */}
+              <div className="w-1/2 flex flex-col p-4 overflow-y-auto scrollbar-thin gap-4">
+                <div>
+                  <h3 className="text-xs font-bold text-[#7c6aff] dark:text-[#4fc3f7] uppercase tracking-wider mb-1.5">
+                    Current Site
+                  </h3>
+                  <div className="px-3 py-2 bg-zinc-50 dark:bg-[#111116] border border-zinc-200 dark:border-[#2a2a38] rounded-xl text-xs font-semibold text-zinc-600 dark:text-[#7a7a9a] truncate">
+                    📍 {activeTabData?.url ? getDomain(activeTabData.url) : 'No active page'}
+                  </div>
+                </div>
+
+                {/* Saved for Current Site list */}
+                <div className="flex-1 flex flex-col min-h-0">
+                  <h4 className="text-[11px] font-bold text-zinc-400 dark:text-[#7a7a9a] uppercase tracking-wider mb-2">
+                    Saved Credentials
+                  </h4>
+                  <div className="flex-1 overflow-y-auto pr-1 flex flex-col gap-2 scrollbar-thin">
+                    {(() => {
+                      const domain = activeTabData?.url ? getDomain(activeTabData.url) : '';
+                      const siteCreds = domain ? passwords.filter(p => p.url?.toLowerCase().includes(domain.toLowerCase())) : [];
+                      
+                      if (siteCreds.length === 0) {
+                        return (
+                          <div className="text-center py-6 text-xs text-zinc-400 dark:text-[#7a7a9a] italic border border-dashed border-zinc-200 dark:border-[#2a2a38] rounded-xl flex-1 flex items-center justify-center">
+                            No credentials saved for this site.
+                          </div>
+                        );
+                      }
+
+                      return siteCreds.map(cred => (
+                        <div key={cred._id} className="p-3 bg-zinc-50/50 dark:bg-[#181820]/50 border border-zinc-200 dark:border-[#2a2a38]/60 rounded-xl flex flex-col gap-2 relative group/cred font-sans">
+                          <div className="flex justify-between items-center pr-6">
+                            <span className="text-xs font-bold text-zinc-800 dark:text-[#e4e4f0] truncate">{cred.username}</span>
+                            <button
+                              onClick={async () => {
+                                if (confirm("Delete this credential?")) {
+                                  await window.api.deletePassword(cred._id);
+                                  loadDbData();
+                                }
+                              }}
+                              className="absolute top-3 right-3 text-[10px] text-zinc-400 dark:text-[#7a7a9a] hover:text-red-400 opacity-0 group-hover/cred:opacity-100 transition-opacity cursor-pointer bg-transparent border-none"
+                              title="Delete account"
+                            >
+                              ✕
+                            </button>
+                          </div>
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex-1 text-xs text-zinc-500 dark:text-[#7a7a9a] font-mono truncate">
+                              {visiblePasswords[cred._id] ? cred.password : '••••••••••••'}
+                            </div>
+                            <div className="flex items-center gap-1">
+                              <button
+                                onClick={() => setVisiblePasswords(prev => ({ ...prev, [cred._id]: !prev[cred._id] }))}
+                                className="p-1 hover:bg-zinc-200 dark:hover:bg-[#252532] rounded text-[11px] cursor-pointer bg-transparent border-none"
+                                title={visiblePasswords[cred._id] ? 'Hide' : 'Show'}
+                              >
+                                {visiblePasswords[cred._id] ? '🙈' : '👁️'}
+                              </button>
+                              <button
+                                onClick={() => {
+                                  navigator.clipboard.writeText(cred.password);
+                                  alert('Password copied to clipboard!');
+                                }}
+                                className="p-1 hover:bg-zinc-200 dark:hover:bg-[#252532] rounded text-[11px] cursor-pointer bg-transparent border-none"
+                                title="Copy Password"
+                              >
+                                📋
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      ));
+                    })()}
+                  </div>
+                </div>
+
+                {/* Add New Credential Form */}
+                <div className="border-t border-zinc-200 dark:border-[#2a2a38] pt-4 flex flex-col gap-2.5">
+                  <h4 className="text-[11px] font-bold text-[#7c6aff] dark:text-[#4fc3f7] uppercase tracking-wider">
+                    Add New Credential
+                  </h4>
+                  <div className="flex flex-col gap-2">
+                    <input
+                      type="text"
+                      placeholder="Username / Email"
+                      value={pmUsername}
+                      onChange={(e) => setPmUsername(e.target.value)}
+                      className="h-8 px-3.5 bg-white dark:bg-[#0d0d10] border border-zinc-200 dark:border-[#2a2a38] rounded-lg text-xs outline-none focus:border-[#7c6aff] text-zinc-800 dark:text-[#e4e4f0] placeholder:text-zinc-400 dark:placeholder:text-[#7a7a9a]"
+                    />
+                    <input
+                      type="password"
+                      placeholder="Password"
+                      value={pmPassword}
+                      onChange={(e) => setPmPassword(e.target.value)}
+                      className="h-8 px-3.5 bg-white dark:bg-[#0d0d10] border border-zinc-200 dark:border-[#2a2a38] rounded-lg text-xs outline-none focus:border-[#7c6aff] text-zinc-800 dark:text-[#e4e4f0] placeholder:text-zinc-400 dark:placeholder:text-[#7a7a9a]"
+                    />
+                    <button
+                      onClick={async () => {
+                        const domain = activeTabData?.url ? getDomain(activeTabData.url) : '';
+                        if (!domain || !pmUsername.trim() || !pmPassword.trim()) {
+                          alert('Please enter both username and password!');
+                          return;
+                        }
+                        const res = await window.api.savePassword({
+                          url: domain,
+                          username: pmUsername.trim(),
+                          password: pmPassword.trim()
+                        });
+                        if (res.success) {
+                          setPmUsername('');
+                          setPmPassword('');
+                          loadDbData();
+                        } else {
+                          alert('Failed to save: ' + (res.error || 'unknown error'));
+                        }
+                      }}
+                      className="h-8 bg-[#7c6aff] hover:bg-[#9580ff] text-white text-xs font-semibold rounded-lg cursor-pointer transition-colors shadow-md border-none"
+                    >
+                      Save Account Details
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {/* Right Pane: All Saved Credentials & Search */}
+              <div className="w-1/2 flex flex-col p-4 overflow-y-auto scrollbar-thin gap-3">
+                <h3 className="text-xs font-bold text-zinc-800 dark:text-[#e4e4f0] uppercase tracking-wider">
+                  All Saved Credentials
+                </h3>
+                <input
+                  type="text"
+                  placeholder="Search saved domains / accounts..."
+                  value={passwordSearchQuery}
+                  onChange={(e) => setPasswordSearchQuery(e.target.value)}
+                  className="h-9 px-3.5 bg-white dark:bg-[#0d0d10] border border-zinc-200 dark:border-[#2a2a38] rounded-lg text-xs outline-none focus:border-[#7c6aff] text-zinc-800 dark:text-[#e4e4f0] placeholder:text-zinc-400 dark:placeholder:text-[#7a7a9a]"
+                />
+
+                <div className="flex-1 overflow-y-auto pr-1 flex flex-col gap-2.5 scrollbar-thin">
+                  {(() => {
+                    const query = passwordSearchQuery.toLowerCase();
+                    const filteredCreds = passwords.filter(p => {
+                      const domainMatch = (p.url || '').toLowerCase().includes(query);
+                      const userMatch = (p.username || '').toLowerCase().includes(query);
+                      return domainMatch || userMatch;
+                    });
+
+                    if (filteredCreds.length === 0) {
+                      return (
+                        <div className="flex flex-col items-center justify-center text-zinc-400 dark:text-[#7a7a9a] py-16 text-center gap-2">
+                          <span className="text-2xl opacity-50">📂</span>
+                          <span className="text-xs italic">No saved credentials found.</span>
+                        </div>
+                      );
+                    }
+
+                    return filteredCreds.map(cred => (
+                      <div key={cred._id} className="p-3 bg-zinc-50 dark:bg-[#1a1a24] border border-zinc-200 dark:border-[#2a2a38] rounded-xl flex flex-col gap-1.5 relative group/cred-all">
+                        <div className="flex justify-between items-center">
+                          <span className="text-[11px] font-bold text-[#7c6aff] dark:text-[#4fc3f7] truncate max-w-[70%]">📍 {cred.url}</span>
+                          <button
+                            onClick={async () => {
+                              if (confirm("Delete this credential?")) {
+                                await window.api.deletePassword(cred._id);
+                                loadDbData();
+                              }
+                            }}
+                            className="text-[10px] text-zinc-400 dark:text-[#7a7a9a] hover:text-red-400 opacity-0 group-hover/cred-all:opacity-100 transition-opacity cursor-pointer bg-transparent border-none"
+                            title="Delete credential"
+                          >
+                            ✕
+                          </button>
+                        </div>
+                        <div className="text-xs font-semibold text-zinc-800 dark:text-[#e4e4f0] truncate">{cred.username}</div>
+                        <div className="flex items-center justify-between gap-2 mt-0.5">
+                          <div className="flex-1 text-[11px] text-zinc-500 dark:text-[#7a7a9a] font-mono truncate">
+                            {visiblePasswords[cred._id] ? cred.password : '••••••••••••'}
+                          </div>
+                          <div className="flex items-center gap-1 flex-shrink-0">
+                            <button
+                              onClick={() => setVisiblePasswords(prev => ({ ...prev, [cred._id]: !prev[cred._id] }))}
+                              className="p-0.5 hover:bg-zinc-200 dark:hover:bg-[#2a2a38] rounded text-[10px] cursor-pointer bg-transparent border-none"
+                              title={visiblePasswords[cred._id] ? 'Hide' : 'Show'}
+                            >
+                              {visiblePasswords[cred._id] ? '🙈' : '👁️'}
+                            </button>
+                            <button
+                              onClick={() => {
+                                navigator.clipboard.writeText(cred.password);
+                                alert('Password copied to clipboard!');
+                              }}
+                              className="p-0.5 hover:bg-zinc-200 dark:hover:bg-[#2a2a38] rounded text-[10px] cursor-pointer bg-transparent border-none"
+                              title="Copy Password"
+                            >
+                              📋
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    ));
+                  })()}
+                </div>
+              </div>
+
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
 
 // ── Shared Subcomponent for New Tab Page to prevent copy paste clutter ──
-function NewTabPagePanel({ bookmarks, history, loadDbData, checkIfCurrentBookmarked, navigate, activeTabUrl }) {
+function NewTabPagePanel({ bookmarks, loadDbData, checkIfCurrentBookmarked, navigate, activeTabUrl, selectedWallpaper, setSelectedWallpaper }) {
+  const currentWp = wallpapers.find(wp => wp.id === selectedWallpaper);
+  const customWallpaperData = localStorage.getItem('fluxnode-custom-wallpaper');
+  
+  let backgroundStyle = {};
+  if (selectedWallpaper === 'custom' && customWallpaperData) {
+    backgroundStyle = {
+      backgroundImage: `url(${customWallpaperData})`,
+      backgroundSize: 'cover',
+      backgroundPosition: 'center',
+      backgroundRepeat: 'no-repeat'
+    };
+  } else if (currentWp) {
+    backgroundStyle = currentWp.style;
+  }
+
+  const handleCustomWallpaperUpload = (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      const img = new Image();
+      img.onload = () => {
+        const canvas = document.createElement('canvas');
+        const MAX_WIDTH = 1920;
+        const MAX_HEIGHT = 1080;
+        let width = img.width;
+        let height = img.height;
+
+        if (width > height) {
+          if (width > MAX_WIDTH) {
+            height *= MAX_WIDTH / width;
+            width = MAX_WIDTH;
+          }
+        } else {
+          if (height > MAX_HEIGHT) {
+            width *= MAX_HEIGHT / height;
+            height = MAX_HEIGHT;
+          }
+        }
+
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, width, height);
+
+        const compressedBase64 = canvas.toDataURL('image/jpeg', 0.85);
+        localStorage.setItem('fluxnode-custom-wallpaper', compressedBase64);
+        setSelectedWallpaper('custom');
+      };
+      img.src = event.target.result;
+    };
+    reader.readAsDataURL(file);
+  };
+
   return (
-    <div className="w-full min-h-full flex flex-col items-center justify-start gap-6 px-10 py-12 relative overflow-y-auto scrollbar-thin transition-colors duration-300 bg-white dark:bg-[#0d0d10]">
+    <div 
+      className="w-full min-h-full flex flex-col items-center justify-start gap-6 px-10 py-12 relative overflow-y-auto scrollbar-thin transition-all duration-500 bg-white dark:bg-[#0d0d10]"
+      style={backgroundStyle}
+    >
+      {/* Background Dark Overlay for readability of custom wallpapers */}
+      {selectedWallpaper === 'custom' && (
+        <div className="absolute inset-0 bg-black/35 pointer-events-none z-0" />
+      )}
+
       {/* Glow */}
-      <div className="absolute w-[600px] h-[600px] rounded-full top-1/2 left-1/2 pointer-events-none animate-glow-pulse opacity-20 dark:opacity-100"
-        style={{ background: 'radial-gradient(circle, rgba(124,106,255,0.25) 0%, transparent 70%)', transform: 'translate(-50%, -60%)' }}
-      />
+      {selectedWallpaper === 'default' && (
+        <div className="absolute w-[600px] h-[600px] rounded-full top-1/2 left-1/2 pointer-events-none animate-glow-pulse opacity-20 dark:opacity-100"
+          style={{ background: 'radial-gradient(circle, rgba(124,106,255,0.2) 0%, transparent 70%)', transform: 'translate(-50%, -60%)' }}
+        />
+      )}
 
       {/* Logo */}
-      <div className="flex items-center gap-3.5 relative">
+      <div className="flex items-center gap-3.5 relative z-10">
         <span className="text-5xl leading-none shadow-glow-indigo" style={{ color: '#7c6aff' }}>⬡</span>
         <span className="text-[42px] font-extrabold tracking-tight bg-gradient-to-br from-zinc-800 to-[#7c6aff] dark:from-white dark:to-[#7c6aff] bg-clip-text text-transparent">
           FluxNode
         </span>
       </div>
 
-      <p className="text-zinc-500 dark:text-[#7a7a9a] text-[15px] tracking-wide">A smarter browser, powered by FluxAI</p>
+      <p className="text-zinc-500 dark:text-[#7a7a9a] text-[15px] tracking-wide relative z-10">A smarter browser, powered by FluxAI</p>
 
       {/* Search Bar */}
-      <div className="w-full max-w-[540px]">
+      <div className="w-full max-w-[540px] relative z-10 flex items-center bg-zinc-50/90 dark:bg-[#1e1e27]/90 border-[1.5px] border-zinc-200 dark:border-[#2a2a38] rounded-full focus-within:border-[#7c6aff] focus-within:shadow-[0_0_0_4px_rgba(124,106,255,0.25)] transition-all duration-200 pr-1.5 pl-5">
         <input
-          className="w-full h-[50px] px-5 bg-zinc-50 dark:bg-[#1e1e27] border-[1.5px] border-zinc-200 dark:border-[#2a2a38] rounded-full text-zinc-900 dark:text-[#e4e4f0] text-[15px] font-sans outline-none placeholder:text-zinc-400 dark:placeholder:text-[#7a7a9a] transition-all duration-200 focus:border-[#7c6aff] focus:shadow-[0_0_0_4px_rgba(124,106,255,0.25)]"
+          id="newtab-search-input"
+          className="flex-1 h-[48px] bg-transparent border-none outline-none text-zinc-900 dark:text-[#e4e4f0] text-[15px] font-sans placeholder:text-zinc-400 dark:placeholder:text-[#7a7a9a]"
           placeholder="Search the web or enter a URL..."
           onKeyDown={(e) => { if (e.key === 'Enter') navigate(e.target.value); }}
           autoFocus
         />
+        <button
+          onClick={() => {
+            const val = document.getElementById('newtab-search-input')?.value;
+            if (val) navigate(val);
+          }}
+          className="w-9 h-9 rounded-full bg-[#7c6aff] hover:bg-[#9580ff] text-white flex items-center justify-center cursor-pointer transition-colors shadow-md flex-shrink-0"
+          title="Search"
+        >
+          🔍
+        </button>
       </div>
 
       {/* Shortcuts */}
-      <div className="flex gap-4">
+      <div className="flex gap-4 relative z-10">
         {[
           { label: 'Google',  url: 'google.com',  icon: '🔍' },
           { label: 'YouTube', url: 'youtube.com', icon: '▶' },
@@ -844,7 +1387,7 @@ function NewTabPagePanel({ bookmarks, history, loadDbData, checkIfCurrentBookmar
           <button
             key={s.label}
             onClick={() => navigate(s.url)}
-            className="flex flex-col items-center gap-2 w-20 py-3.5 bg-zinc-50 dark:bg-[#1e1e27] border border-zinc-200 dark:border-[#2a2a38] rounded-2xl text-zinc-800 dark:text-[#e4e4f0] cursor-pointer transition-all duration-200 hover:bg-[#7c6aff]/10 hover:border-[#7c6aff] hover:text-[#7c6aff] hover:-translate-y-1 hover:shadow-[0_8px_20px_rgba(0,0,0,0.15)] dark:hover:shadow-[0_8px_20px_rgba(0,0,0,0.4)]"
+            className="flex flex-col items-center gap-2 w-20 py-3.5 bg-zinc-50/80 dark:bg-[#1e1e27]/80 border border-zinc-200 dark:border-[#2a2a38]/80 rounded-2xl text-zinc-800 dark:text-[#e4e4f0] cursor-pointer transition-all duration-200 hover:bg-[#7c6aff]/10 hover:border-[#7c6aff] hover:text-[#7c6aff] hover:-translate-y-1 hover:shadow-[0_8px_20px_rgba(0,0,0,0.15)] dark:hover:shadow-[0_8px_20px_rgba(0,0,0,0.4)]"
           >
             <span className="text-[22px]">{s.icon}</span>
             <span className="text-[11px] text-zinc-500 dark:text-[#7a7a9a]">{s.label}</span>
@@ -852,10 +1395,10 @@ function NewTabPagePanel({ bookmarks, history, loadDbData, checkIfCurrentBookmar
         ))}
       </div>
 
-      {/* Bookmarks & History lists */}
+      {/* Bookmarks & Wallpaper Customizer Grid */}
       <div className="w-full max-w-[800px] mt-4 grid grid-cols-1 md:grid-cols-2 gap-6 z-10 text-left">
         {/* Bookmarks */}
-        <div className="bg-zinc-50 dark:bg-[#16161c] border border-zinc-200 dark:border-[#2a2a38] rounded-2xl p-4 flex flex-col h-[280px]">
+        <div className="bg-zinc-50/60 dark:bg-[#16161c]/60 backdrop-blur-md border border-zinc-200 dark:border-[#2a2a38]/60 rounded-2xl p-4 flex flex-col h-[280px]">
           <div className="flex justify-between items-center mb-3 border-b border-zinc-200 dark:border-[#2a2a38] pb-2">
             <h3 className="text-xs font-bold text-[#7c6aff] flex items-center gap-1.5 uppercase tracking-wider">
               <span>★</span> Bookmarks
@@ -869,7 +1412,7 @@ function NewTabPagePanel({ bookmarks, history, loadDbData, checkIfCurrentBookmar
               </div>
             ) : (
               bookmarks.map((b) => (
-                <div key={b._id || b.url} className="flex justify-between items-center group/item p-2 hover:bg-zinc-200 dark:hover:bg-[#1e1e27] rounded-lg transition-colors">
+                <div key={b._id || b.url} className="flex justify-between items-center group/item p-2 hover:bg-zinc-200/50 dark:hover:bg-[#1e1e27]/50 rounded-lg transition-colors">
                   <button
                     onClick={() => navigate(b.url)}
                     className="flex-1 text-xs text-left truncate hover:text-[#7c6aff] text-zinc-800 dark:text-[#e4e4f0] font-medium"
@@ -894,45 +1437,84 @@ function NewTabPagePanel({ bookmarks, history, loadDbData, checkIfCurrentBookmar
           </div>
         </div>
 
-        {/* History */}
-        <div className="bg-zinc-50 dark:bg-[#16161c] border border-zinc-200 dark:border-[#2a2a38] rounded-2xl p-4 flex flex-col h-[280px]">
+        {/* Wallpaper Customizer */}
+        <div className="bg-zinc-50/60 dark:bg-[#16161c]/60 backdrop-blur-md border border-zinc-200 dark:border-[#2a2a38]/60 rounded-2xl p-4 flex flex-col h-[280px]">
           <div className="flex justify-between items-center mb-3 border-b border-zinc-200 dark:border-[#2a2a38] pb-2">
             <h3 className="text-xs font-bold text-[#4fc3f7] flex items-center gap-1.5 uppercase tracking-wider">
-              <span>🕒</span> History
+              <span>🖼️</span> Customize Wallpaper
             </h3>
-            {history.length > 0 && (
-              <button
-                onClick={async () => {
-                  await window.api.clearHistory();
-                  loadDbData();
-                }}
-                className="text-[10px] font-semibold text-zinc-400 dark:text-red-400 transition-colors cursor-pointer"
-              >
-                Clear All
-              </button>
-            )}
+            <span className="text-[10px] text-zinc-400 dark:text-[#7a7a9a]">Choose background theme</span>
           </div>
-          <div className="flex-1 overflow-y-auto flex flex-col gap-1 pr-1 scrollbar-thin">
-            {history.length === 0 ? (
-              <div className="text-xs text-zinc-400 dark:text-[#7a7a9a] italic py-8 text-center flex-1 flex items-center justify-center">
-                No browsing history yet. Visit some websites to build up history.
-              </div>
-            ) : (
-              history.map((h) => (
-                <div key={h._id || h.url} className="flex justify-between items-center p-2 hover:bg-zinc-200 dark:hover:bg-[#1e1e27] rounded-lg transition-colors">
-                  <button
-                    onClick={() => navigate(h.url)}
-                    className="flex-1 text-xs text-left truncate text-zinc-800 dark:text-[#e4e4f0] hover:text-[#4fc3f7] font-medium"
-                    title={h.title || h.url}
-                  >
-                    {h.title || h.url}
-                  </button>
-                  <span className="text-[9px] text-zinc-400 dark:text-[#7a7a9a] flex-shrink-0 ml-2">
-                    {new Date(h.visitedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                  </span>
+          <div className="flex-1 overflow-y-auto flex flex-col gap-2 pr-1 scrollbar-thin">
+            <span className="text-[11px] text-zinc-400 dark:text-[#7a7a9a]">Select a background theme for your new tab page:</span>
+            <div className="grid grid-cols-2 gap-2 mt-1">
+              {wallpapers.map(wp => (
+                <button
+                  key={wp.id}
+                  onClick={() => setSelectedWallpaper(wp.id)}
+                  className={`flex flex-col items-center p-2 rounded-xl border text-center transition-all cursor-pointer hover:scale-[1.02] hover:shadow-sm
+                    ${selectedWallpaper === wp.id
+                      ? 'border-[#7c6aff] bg-[#7c6aff]/10 text-[#7c6aff]'
+                      : 'border-zinc-200/50 dark:border-[#2a2a38]/50 bg-white/20 dark:bg-black/25 text-zinc-500 dark:text-[#7a7a9a] hover:bg-white/30 dark:hover:bg-black/35'}`}
+                >
+                  <div 
+                    className="w-full h-11 rounded-lg mb-1 border border-zinc-200/30 dark:border-white/10 shadow-sm" 
+                    style={{ background: wp.previewBg }} 
+                  />
+                  <span className="text-[10px] font-bold truncate w-full">{wp.name}</span>
+                </button>
+              ))}
+
+              {/* Custom Image Upload Option */}
+              <div 
+                className={`relative flex flex-col items-center p-2 rounded-xl border text-center transition-all cursor-pointer hover:scale-[1.02] hover:shadow-sm
+                  ${selectedWallpaper === 'custom'
+                    ? 'border-[#7c6aff] bg-[#7c6aff]/10 text-[#7c6aff]'
+                    : 'border-zinc-200/50 dark:border-[#2a2a38]/50 bg-white/20 dark:bg-black/25 text-zinc-500 dark:text-[#7a7a9a] hover:bg-white/30 dark:hover:bg-black/35'}`}
+                onClick={() => {
+                  if (localStorage.getItem('fluxnode-custom-wallpaper')) {
+                    setSelectedWallpaper('custom');
+                  } else {
+                    document.getElementById('custom-wallpaper-input')?.click();
+                  }
+                }}
+              >
+                <div 
+                  className="w-full h-11 rounded-lg mb-1 border border-zinc-200/30 dark:border-white/10 shadow-sm flex items-center justify-center text-sm overflow-hidden"
+                  style={localStorage.getItem('fluxnode-custom-wallpaper') ? { 
+                    backgroundImage: `url(${localStorage.getItem('fluxnode-custom-wallpaper')})`,
+                    backgroundSize: 'cover',
+                    backgroundPosition: 'center'
+                  } : {
+                    background: 'linear-gradient(135deg, #1e1e27 0%, #111116 100%)'
+                  }}
+                >
+                  {!localStorage.getItem('fluxnode-custom-wallpaper') && '➕'}
                 </div>
-              ))
-            )}
+                <span className="text-[10px] font-bold truncate w-full flex items-center justify-center gap-1.5">
+                  <span className="truncate">{localStorage.getItem('fluxnode-custom-wallpaper') ? 'Custom Image' : 'Upload Image'}</span>
+                  {localStorage.getItem('fluxnode-custom-wallpaper') && (
+                    <span 
+                      className="hover:text-[#7c6aff] dark:hover:text-[#4fc3f7] cursor-pointer" 
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        document.getElementById('custom-wallpaper-input')?.click();
+                      }}
+                      title="Upload new image"
+                    >
+                      🔄
+                    </span>
+                  )}
+                </span>
+                <input 
+                  id="custom-wallpaper-input"
+                  type="file" 
+                  accept="image/*" 
+                  className="hidden" 
+                  onChange={handleCustomWallpaperUpload}
+                />
+              </div>
+            </div>
           </div>
         </div>
       </div>
