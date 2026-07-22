@@ -24,6 +24,14 @@ const bookmarkSchema = new mongoose.Schema({
 });
 const Bookmark = mongoose.model('Bookmark', bookmarkSchema);
 
+const passwordSchema = new mongoose.Schema({
+  url: { type: String, required: true },
+  username: { type: String, required: true },
+  password: { type: String, required: true },
+  createdAt: { type: Date, default: Date.now }
+});
+const Password = mongoose.model('Password', passwordSchema);
+
 if (!MONGO_URI) {
   console.warn('⚠️  MONGO_URI not set. Create a .env file with your MongoDB Atlas connection string.');
 } else {
@@ -47,6 +55,7 @@ async function addToHistory(url, title) {
   if (!MONGO_URI || mongoose.connection.readyState !== 1) return;
   if (!url || url === 'about:blank' || url.startsWith('chrome-devtools://')) return;
   try {
+    console.log(`💾 Saving to history: ${url} (${title})`);
     // Delete existing same url to keep history clean (move it to top/most recent)
     await History.deleteMany({ url });
     await History.create({ url, title: title || url });
@@ -246,7 +255,7 @@ ipcMain.on('show-views', (event, tabIds) => {
 ipcMain.handle('get-history', async () => {
   if (!MONGO_URI || mongoose.connection.readyState !== 1) return [];
   try {
-    return await History.find().sort({ visitedAt: -1 }).limit(50);
+    return await History.find().sort({ visitedAt: -1 }).limit(50).lean();
   } catch (err) {
     console.error('Failed to get history:', err.message);
     return [];
@@ -283,7 +292,7 @@ ipcMain.handle('add-bookmark', async (event, { url, title }) => {
 ipcMain.handle('get-bookmarks', async () => {
   if (!MONGO_URI || mongoose.connection.readyState !== 1) return [];
   try {
-    return await Bookmark.find().sort({ createdAt: -1 });
+    return await Bookmark.find().sort({ createdAt: -1 }).lean();
   } catch (err) {
     console.error('Failed to get bookmarks:', err.message);
     return [];
@@ -308,5 +317,52 @@ ipcMain.handle('is-bookmarked', async (event, url) => {
     return !!doc;
   } catch (err) {
     return false;
+  }
+});
+
+ipcMain.handle('delete-history-item', async (event, id) => {
+  if (!MONGO_URI || mongoose.connection.readyState !== 1) return { success: false };
+  try {
+    await History.deleteOne({ _id: id });
+    return { success: true };
+  } catch (err) {
+    console.error('Failed to delete history item:', err.message);
+    return { success: false, error: err.message };
+  }
+});
+
+ipcMain.handle('save-password', async (event, { url, username, password }) => {
+  if (!MONGO_URI || mongoose.connection.readyState !== 1) return { success: false, error: 'Database not connected' };
+  try {
+    await Password.findOneAndUpdate(
+      { url, username },
+      { url, username, password },
+      { upsert: true, new: true }
+    );
+    return { success: true };
+  } catch (err) {
+    console.error('Failed to save password:', err.message);
+    return { success: false, error: err.message };
+  }
+});
+
+ipcMain.handle('get-passwords', async () => {
+  if (!MONGO_URI || mongoose.connection.readyState !== 1) return [];
+  try {
+    return await Password.find().sort({ url: 1 }).lean();
+  } catch (err) {
+    console.error('Failed to get passwords:', err.message);
+    return [];
+  }
+});
+
+ipcMain.handle('delete-password', async (event, id) => {
+  if (!MONGO_URI || mongoose.connection.readyState !== 1) return { success: false };
+  try {
+    await Password.deleteOne({ _id: id });
+    return { success: true };
+  } catch (err) {
+    console.error('Failed to delete password:', err.message);
+    return { success: false, error: err.message };
   }
 });

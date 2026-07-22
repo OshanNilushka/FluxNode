@@ -74,8 +74,7 @@ export default function AISidePanel({ currentUrl, isOpen, onClose }) {
 
   return (
     <div
-      className={`absolute top-0 right-0 bottom-0 w-[340px] bg-zinc-100 dark:bg-[#16161c] border-l border-zinc-200 dark:border-[#2a2a38] flex flex-col shadow-[-8px_0_32px_rgba(0,0,0,0.5)] z-50 transition-transform duration-300 ease-[cubic-bezier(0.4,0,0.2,1)]
-        ${isOpen ? 'translate-x-0' : 'translate-x-full'}`}
+      className="absolute top-0 right-0 bottom-0 w-[340px] bg-zinc-100 dark:bg-[#16161c] border-l border-zinc-200 dark:border-[#2a2a38] flex flex-col shadow-[-8px_0_32px_rgba(0,0,0,0.5)] z-50 animate-slide-in-panel"
     >
       {/* Header */}
       <div className="flex items-center justify-between px-4 py-3.5 border-b border-zinc-200 dark:border-[#2a2a38] bg-zinc-50 dark:bg-[#1e1e27] flex-shrink-0">
